@@ -1,28 +1,38 @@
 package alfakit
 
-// Section is a titled group of components. PHP: Schemas\Components\Section.
+// Section is a titled card around components, optionally collapsible or aside, with an
+// icon, header and footer actions, and content after the header or in the footer. PHP:
+// Schemas\Components\Section.
 type Section struct {
-	heading          string
-	headingUsing     func(s *Scope) string
-	description      string
-	descriptionUsing func(s *Scope) string
-	icon             string
-	headingLevel     int
-	columns          any
-	columnSpan       any
-	collapsible      bool
-	collapsed        Condition
-	persistCollapsed bool
-	compact          bool
-	aside            bool
-	secondary        bool
-	hidden           Condition
-	components       []Component
+	layoutBase[*Section]
+	headingUsing           func(s *Scope) string
+	description            string
+	descriptionUsing       func(s *Scope) string
+	icon                   string
+	headingLevel           int
+	collapsible            bool
+	collapsed              Condition
+	persistCollapsed       bool
+	compact                bool
+	aside                  bool
+	secondary              bool
+	headerActions          []*Action
+	footerActions          []*Action
+	footerActionsAlignment string
+	afterHeader            Slot
+	footer                 Slot
 }
 
-// NewSection returns a section with a heading ("" for none) and its components.
+// NewSection returns a section with a heading ("" for none; markup is sent as given) and
+// its components.
 func NewSection(heading string, components ...Component) *Section {
-	return &Section{heading: heading, columns: Columns{"default": 1, "lg": 2}, columnSpan: "full", components: components}
+	c := &Section{}
+	c.layoutBase = newLayoutBase(c)
+	c.columns, c.columnSpan, c.components = Columns{"default": 1, "lg": 2}, "full", components
+	if heading != "" {
+		c.label = &heading
+	}
+	return c
 }
 
 // ComponentType is "Section".
@@ -30,6 +40,12 @@ func (c *Section) ComponentType() string { return "Section" }
 
 // Schema sets the components (as `->schema([...])`).
 func (c *Section) Schema(components ...Component) *Section { c.components = components; return c }
+
+// Heading sets the heading.
+func (c *Section) Heading(heading string) *Section {
+	c.label, c.labelHidden = &heading, false
+	return c
+}
 
 // HeadingUsing computes the heading per scope.
 func (c *Section) HeadingUsing(heading func(s *Scope) string) *Section {
@@ -46,17 +62,11 @@ func (c *Section) DescriptionUsing(text func(s *Scope) string) *Section {
 	return c
 }
 
-// Icon is shown beside the heading (a Lucide icon name).
+// Icon is shown beside the heading (a Lucide icon name; Heroicon names are resolved).
 func (c *Section) Icon(icon string) *Section { c.icon = icon; return c }
 
-// HeadingLevel is the heading's level (default 2).
-func (c *Section) HeadingLevel(level int) *Section { c.headingLevel = level; return c }
-
-// Columns is how many grid columns the components share (default 2 from `lg` up).
-func (c *Section) Columns(columns any) *Section { c.columns = columns; return c }
-
-// ColumnSpan is how many columns of its parent the section takes (default: all).
-func (c *Section) ColumnSpan(span any) *Section { c.columnSpan = span; return c }
+// HeadingLevel is the heading's level, 1 to 6 (default 2, one deeper per enclosing section).
+func (c *Section) HeadingLevel(level int) *Section { c.headingLevel = min(max(level, 1), 6); return c }
 
 // Collapsible lets the user collapse the section.
 func (c *Section) Collapsible() *Section { c.collapsible = true; return c }
@@ -79,68 +89,117 @@ func (c *Section) PersistCollapsed() *Section {
 // Compact uses less padding.
 func (c *Section) Compact() *Section { c.compact = true; return c }
 
-// Aside puts the heading beside the content.
+// Aside puts the heading and description beside the content.
 func (c *Section) Aside() *Section { c.aside = true; return c }
 
 // Secondary is a less prominent section.
 func (c *Section) Secondary() *Section { c.secondary = true; return c }
 
-// Hidden hides the section and its fields.
-func (c *Section) Hidden() *Section { c.hidden = fixed(true); return c }
+// HeaderActions are actions in the header.
+func (c *Section) HeaderActions(actions ...*Action) *Section { c.headerActions = actions; return c }
 
-// HiddenWhen hides the section when the condition holds.
-func (c *Section) HiddenWhen(condition Condition) *Section { c.hidden = condition; return c }
+// FooterActions are actions in the footer.
+func (c *Section) FooterActions(actions ...*Action) *Section { c.footerActions = actions; return c }
 
-// VisibleWhen shows the section only when the condition holds.
-func (c *Section) VisibleWhen(condition Condition) *Section {
-	c.hidden = func(s *Scope) bool { return !condition(s) }
+// FooterActionsAlignment is `start`, `center`, `end` or `between`.
+func (c *Section) FooterActionsAlignment(alignment string) *Section {
+	c.footerActionsAlignment = alignment
 	return c
 }
 
-// Children are the section's components.
-func (c *Section) Children() []Component { return c.components }
+// AfterHeader is content right of the heading: text, markup, components, actions.
+func (c *Section) AfterHeader(items ...any) *Section { c.afterHeader = items; return c }
 
-// Visible reports whether the section is shown for the scope.
-func (c *Section) Visible(s *Scope) bool { return !c.hidden.eval(s) }
+// Footer is content in the footer: text, markup, components, actions.
+func (c *Section) Footer(items ...any) *Section { c.footer = items; return c }
+
+// StatePath nests the children's state under a path: `StatePath("meta")` → `meta.seo`.
+func (c *Section) StatePath(path string) *Section { return c.setStatePath(path) }
+
+// Relationship nests the children under a singular relationship of the record
+// (`author.name`): they are loaded from it and not saved with the record.
+func (c *Section) Relationship(name string) *Section { return c.setRelationship(name) }
+
+// Actions are every action of the section (header, footer, slots), to run them.
+func (c *Section) Actions() []*Action {
+	actions := append([]*Action{}, c.headerActions...)
+	actions = append(actions, c.footerActions...)
+	actions = append(actions, c.afterHeader.actions()...)
+	return append(actions, c.footer.actions()...)
+}
 
 // headingFor is the heading for the scope.
 func (c *Section) headingFor(s *Scope) string {
 	if c.headingUsing != nil {
 		return c.headingUsing(s)
 	}
-	return c.heading
+	if c.labelHidden {
+		return ""
+	}
+	return c.labelText()
 }
 
 // ToSchema is the section in the schema contract.
 func (c *Section) ToSchema(ctx *SchemaContext) Map {
+	key := c.keyFor("section", ctx)
 	heading := c.headingFor(ctx.Scope)
+	level := c.headingLevel
+	if level == 0 {
+		level = ctx.SectionLevel
+	}
+	if level == 0 {
+		level = 2
+	}
+	level = min(level, 6)
 	description := c.description
 	if c.descriptionUsing != nil {
 		description = c.descriptionUsing(ctx.Scope)
 	}
-	m := Map{
-		"type":       "Section",
-		"key":        ctx.Key,
-		"columns":    columnsOf(c.columns, Columns{"default": 1}),
-		"columnSpan": spanOf(c.columnSpan),
-		"schema":     Schemas(c.components, ctx.Scope, ctx.Key),
-	}
-	if heading != "" {
-		level := c.headingLevel
-		if level == 0 {
-			level = 2
-		}
-		m["label"], m["heading"], m["headingLevel"] = heading, heading, level
-	}
-	putString(m, "description", description)
-	putString(m, "icon", c.icon)
-	putBool(m, "collapsible", c.collapsible)
-	putBool(m, "collapsed", c.collapsed.eval(ctx.Scope))
+	slots := c.childContext(key, ctx)
+
+	var persist any
 	if c.collapsible && c.persistCollapsed {
-		m["persistCollapsed"] = "alfakit.section." + slug(heading)
+		suffix := key
+		switch {
+		case c.id != "":
+			suffix = c.id
+		case heading != "":
+			suffix = slug(heading)
+		}
+		persist = "alfakit.section." + suffix
 	}
-	putBool(m, "compact", c.compact)
-	putBool(m, "aside", c.aside)
-	putBool(m, "secondary", c.secondary)
+	var headingValue, levelValue any
+	if heading != "" {
+		headingValue, levelValue = heading, level
+	}
+	var icon any
+	if c.icon != "" {
+		icon = ResolveIcon(c.icon)
+	}
+	var footerAlignment any
+	if c.footerActionsAlignment != "" {
+		footerAlignment = alignment(c.footerActionsAlignment)
+	}
+
+	inner := *ctx
+	inner.SectionLevel = min(level+1, 6)
+	m := c.render(layoutSpec{kind: "Section", kebab: "section", defaultColumns: Columns{"default": 1}}, key, &inner, Map{
+		"label":                  headingValue,
+		"heading":                headingValue,
+		"headingLevel":           levelValue,
+		"description":            nilIfEmpty(description),
+		"icon":                   icon,
+		"collapsible":            flag(c.collapsible),
+		"collapsed":              flag(c.collapsed.eval(ctx.Scope)),
+		"persistCollapsed":       persist,
+		"afterHeader":            c.afterHeader.value("afterHeader", key, slots),
+		"compact":                flag(c.compact),
+		"aside":                  flag(c.aside),
+		"secondary":              flag(c.secondary),
+		"headerActions":          actionsSchema(c.headerActions, ctx.Scope),
+		"footerActions":          actionsSchema(c.footerActions, ctx.Scope),
+		"footerActionsAlignment": footerAlignment,
+		"footer":                 c.footer.value("footer", key, slots),
+	})
 	return m
 }

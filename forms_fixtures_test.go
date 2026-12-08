@@ -29,6 +29,7 @@ var formSiblings = map[string][]Component{
 }
 
 // Cases of the PHP fixtures not ported yet, and why (kept visible for the area agents).
+// Layout components (Section, Grid, …) are in layout_fixtures_test.go.
 var skippedFormCases = map[string][]string{
 	"TextInput.json": {"all_options: prefix/suffix, mask, datalist, copyable, autocapitalize not ported",
 		"masked_numeric, copyable_without_message, autocomplete_false: not ported",
@@ -37,8 +38,6 @@ var skippedFormCases = map[string][]string{
 	"Select.json":   {"grouped_options, all_options, relationship_*, multiple_searchable_labels, get_search_results_using, create_and_edit_option_forms, languages, currencies, options_limit_and_html_sibling, enum_options: not ported"},
 	"Toggle.json":   {"all_options: declined() not ported"},
 	"Textarea.json": {"all_options: disableGrammarly (extraInputAttributes) not ported", "translatable: not ported"},
-	"Section.json":  {"all_options: afterHeader, header/footer actions, footer, iconPosition not ported", "relationship, state_path, defer_loading_placeholder, html_heading: not ported"},
-	"Grid.json":     {"defer_loading_placeholder: deferLoading not ported"},
 	"_Field.json": {"state_path_override: statePath() not ported", "all_field_options: hintIcon, hintColor, inlineLabel, extra attributes not ported",
 		"after_state_updated_makes_live, validation_rules_only_server_side, required_not_marked, content_slots, field_actions, closures_against_record_and_state: not ported"},
 }
@@ -94,25 +93,6 @@ var formCases = map[string][]formCase{
 			}
 			return NewToggle("is_published").OnColor(color)
 		}},
-	},
-	"Section.json": {
-		{"bare", func(*Scope) Component { return NewSection("Details", NewTextInput("title")) }},
-		{"no_heading", func(*Scope) Component { return NewSection("", NewTextInput("title")) }},
-		{"closures", func(s *Scope) Component {
-			section := NewSection("Editing "+s.Record.Text("title"), NewTextInput("title")).Description(string(s.Operation))
-			if truthy(s.Record.Get("is_published")) {
-				section.Collapsed()
-			}
-			return section
-		}},
-	},
-	"Grid.json": {
-		{"bare", func(*Scope) Component { return NewGrid(nil, NewTextInput("a"), NewTextInput("b")) }},
-		{"int_columns", func(*Scope) Component { return NewGrid(3, NewTextInput("a")) }},
-		{"responsive_columns", func(*Scope) Component {
-			return NewGrid(Columns{"default": 1, "sm": 2, "xl": 4}, NewTextInput("a").ColumnSpan(2))
-		}},
-		{"dense_no_gap", func(*Scope) Component { return NewGrid(2, NewTextInput("a")).Dense().Gap(false) }},
 	},
 	"_Field.json": {
 		{"bare", func(*Scope) Component { return NewTextInput("title") }},

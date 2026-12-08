@@ -35,6 +35,9 @@ func (f *Form) DefaultState(s *Scope) map[string]any {
 // StateOf is the state of a record's form.
 func (f *Form) StateOf(record *Record, s *Scope) map[string]any {
 	state := map[string]any{}
+	for _, path := range stateContainers(f.Components, s) {
+		assign(state, path, cloneValue(record.Get(path)))
+	}
 	for _, field := range f.Fields(s) {
 		assign(state, field.StatePath(), field.Hydrate(record, s))
 	}
