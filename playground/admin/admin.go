@@ -1,53 +1,23 @@
-// Package admin is the application's panel, built with the AlfaKit proof of concept in ./alfakit.
+// Package admin holds the application's panels, built with AlfaKit for Laravel Go.
 package admin
 
 import (
-	"go.laravel.com/web"
-
 	alfakit "github.com/alfasixbh/alfakit-go"
+
 	"app/models"
 )
 
 // Panel is the /admin panel.
-var Panel = &alfakit.Panel{
-	ID: "admin", Path: "admin", Brand: "AlfaKit Go",
-	Resources: []alfakit.Resource{Posts{}},
-}
+var Panel = alfakit.NewPanel[models.User]("admin").
+	Brand("AlfaKit Go").
+	LoginURL("/admin/login").
+	ErrorPage("Error").
+	Resource(Posts{})
 
-func init() {
-	alfakit.CurrentUser = func(r *web.Request) *alfakit.User {
-		user := models.CurrentUser(r)
-		return &alfakit.User{ID: user.ID, Name: user.Name, Email: user.Email}
-	}
-}
-
-// Posts is the posts table, managed at /admin/posts.
-type Posts struct{}
-
-func (Posts) Slug() string             { return "posts" }
-func (Posts) Table() string            { return "posts" }
-func (Posts) ModelLabel() string       { return "post" }
-func (Posts) PluralModelLabel() string { return "posts" }
-func (Posts) Icon() string             { return "file-text" }
-func (Posts) TitleColumn() string      { return "title" }
-
-func (Posts) Columns() []alfakit.Column {
-	return []alfakit.Column{
-		alfakit.TextColumn("title", "Title").MarkSortable().MarkSearchable(),
-		alfakit.TextColumn("status", "Status").MarkSortable(),
-		alfakit.TextColumn("updated_at", "Updated at").MarkSortable(),
-	}
-}
-
-func (Posts) Fields() []alfakit.Field {
-	return []alfakit.Field{
-		alfakit.TextInput("title", "Title").MarkRequired().Max(120),
-		alfakit.Textarea("body", "Body"),
-		alfakit.Select("status", "Status",
-			alfakit.Option{Value: "draft", Label: "Draft"},
-			alfakit.Option{Value: "review", Label: "Review"},
-			alfakit.Option{Value: "published", Label: "Published"},
-		).MarkRequired(),
-		alfakit.Toggle("is_featured", "Is featured"),
-	}
-}
+// Team is a second panel at /team: the same posts, read-only, to show that panels keep
+// their own routes, tokens and navigation.
+var Team = alfakit.NewPanel[models.User]("team").
+	Brand("Team").
+	LoginURL("/admin/login").
+	ErrorPage("Error").
+	Resource(ReadOnlyPosts{})

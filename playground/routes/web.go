@@ -19,6 +19,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Post("/admin/login", sessions.Store)
 
 	admin.Panel.Routes(route)
+	admin.Team.Routes(route)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
