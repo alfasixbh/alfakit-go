@@ -155,8 +155,7 @@ func (f *Select) Dehydrate(value any, s *Scope) (any, bool) {
 	return value, f.keep(s)
 }
 
-// Rules accept only the options (`in:`); a multiple select accepts a list (as in PHP, its
-// items are not checked against the options yet).
+// Rules accept only the options (`in:`); a multiple select accepts a list of them.
 func (f *Select) Rules(s *Scope) FieldRules {
 	var own []Rule
 	allowed := []string{}
@@ -171,6 +170,10 @@ func (f *Select) Rules(s *Scope) FieldRules {
 		}
 		if f.maxItems != nil {
 			own = append(own, NewRule("max:"+strconv.Itoa(*f.maxItems), rule.Max(*f.maxItems)))
+		}
+		if len(allowed) > 0 || f.relationship != "" {
+			// PHP checks each item under `path.*`; its rules list for the path leaves it out.
+			own = append(own, Rule{Check: oneOf(allowed)})
 		}
 	case f.boolean:
 		// PHP's boolean select has no rule of its own; its options are fixed.

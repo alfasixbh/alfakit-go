@@ -123,6 +123,22 @@ text) implements `normalize(value any) any`.
 Then add the fixture's cases to the table in the area's `*_fixtures_test.go`, and list the
 cases you skip with the reason.
 
+## Known divergences from the PHP JSON (to close as areas are ported)
+
+- Form pages: the submit action has no `hasModal`, and there is no "Create & create
+  another" action.
+- URLs are relative (`/admin/posts`, PHP sends absolute ones); `page.class` is
+  `<slug>/<page>` and the token payload is `{panel, resource, page, record, user,
+  issued_at}` rather than PHP's page class and parameters (the token is opaque to clients).
+- Icons pass through as given: no heroicon alias resolution yet.
+- Tables: the page option `"all"`, filters, bulk actions, tabs, selection scope, cursor
+  pagination and JSON-path columns (`meta.color`) are not ported.
+- Relationship selects load every option, on the page and again when validating a submit.
+- The panel prop (`alfakit`) has only what the renderers need for these pages (no global
+  search, command palette, error notifications, slots, real translations).
+- Validation messages name nested items by their parent (`The selected tags is invalid.`),
+  where PHP names the item path.
+
 ## Laravel Go notes (where it differs from Laravel Rust)
 
 - Rows without a struct: `Query.Get[map[string]any]` is not supported, so `rowsOf` compiles
@@ -130,11 +146,12 @@ cases you skip with the reason.
 - `WhereLike` has no `ESCAPE` clause; search uses `WhereGroupOn` + `WhereRaw` with
   `conn.Dialect().Quote(column)` and `escape '!'`.
 - Validation is struct-based; see "Validation is Laravel Go's" above.
-- Two Inertia layers do not lose errors in Laravel Go (unlike Rust): the inner middleware's
-  state replaces the outer one's and the error bags are read, not consumed
-  (`playground/tests/feature/inertia_layers_test.go`). The panel still drops the
-  application's layer with `route.Without(inertia.Middleware{})`; its own middleware is a
-  separate type (`panelInertia`) so `Without`, which matches by type, keeps it.
+- Two Inertia layers do not lose errors in Laravel Go (unlike Rust): with a second
+  `inertia.Middleware` inside the application's, the next page still shows the errors and
+  the inner layer's shared props win (`playground/tests/feature/inertia_layers_test.go`).
+  The panel drops the application's layer anyway with `route.Without(inertia.Middleware{})`;
+  its own middleware is a separate type (`panelInertia`) so `Without`, which matches by type,
+  keeps it.
 - `auth.Authenticate` redirects to the route named `login`; panels use their own
   `panelAuth` so each panel sends guests to its own sign-in URL.
 - Inertia GET visits need `X-Inertia-Version`; feature tests read pages with full visits

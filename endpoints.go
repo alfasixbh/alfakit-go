@@ -71,6 +71,9 @@ func (p *Panel) action(r *web.Request) *web.Response {
 			return web.Abort(http.StatusForbidden)
 		}
 		values, invalid, err := resource.Form(scope).Validate(r, data, scope)
+		if err == nil {
+			err = scope.Err() // a relationship's options could not be loaded
+		}
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -94,6 +97,9 @@ func (p *Panel) action(r *web.Request) *web.Response {
 			return web.Abort(http.StatusForbidden)
 		}
 		values, invalid, err := resource.Form(scope).Validate(r, data, scope)
+		if err == nil {
+			err = scope.Err()
+		}
 		if err != nil {
 			return web.Fail(err)
 		}

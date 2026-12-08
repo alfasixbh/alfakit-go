@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -237,6 +238,72 @@ func TestTableFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertJSON(t, "table", got, c["json"])
+		})
+	}
+}
+
+// TestTextColumnFixtures compares TextColumn's schema and cells with the PHP package's, on
+// the same rows (each case wraps the column in a table sorted by id).
+func TestTextColumnFixtures(t *testing.T) {
+	fixture := loadCases(t, "tables/TextColumn.json")
+	cases := map[string]*TextColumn{
+		"plain":                       NewTextColumn("title"),
+		"null state with placeholder": NewTextColumn("rating").Placeholder("n/a"),
+		"formatStateUsing": NewTextColumn("title").FormatStateUsing(func(state any, r *Record) any {
+			return state.(string) + " (" + r.Text("status") + ")"
+		}),
+	}
+	// Not ported yet: the other 34 cases (badge colors and icons, sizes, copyable, dates,
+	// money, numeric, limit, prefix/suffix, markdown, html, lists, boolean, enums, editable
+	// columns, relationship lists). "nested json path" needs JSON columns in TableSource.
+	for name, column := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := caseOf(t, fixture, name)
+			table := NewTable(column).ModelLabel("post").DefaultSort("id", "asc")
+			got, err := table.Load(context.Background(), fixturePosts(), TableState{}, NewScope("admin", PanelUser{}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cells := []Map{}
+			for _, record := range got["records"].([]Map) {
+				cells = append(cells, Map{"key": record["key"], "cell": record["cells"].(Map)[column.Name()]})
+			}
+			assertJSON(t, "column", Map{"column": got["columns"].([]Map)[0], "cells": cells}, c["json"])
+		})
+	}
+}
+
+// TestTableStateFixtures compares the query-string reading with PHP's TableState for the
+// keys the port reads (sort, direction, search, page, perPage).
+func TestTableStateFixtures(t *testing.T) {
+	fixture := loadCases(t, "tables/TableState.json")
+	for _, name := range []string{
+		"empty query", "every key", "user input hardening: arrays where scalars expected",
+		"page below 1 / non-numeric; bad directions", "page non-numeric", "empty group is explicit no grouping",
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := caseOf(t, fixture, name)
+			query, _ := c["state"].(string)
+			values, err := url.ParseQuery(query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := TableStateFrom(values)
+			got := Map{"sortColumn": nil, "sortDirection": nil, "search": nil, "page": max(state.Page, 1), "perPage": nil}
+			if state.Sort != "" {
+				got["sortColumn"] = state.Sort
+			}
+			if state.Direction != "" {
+				got["sortDirection"] = state.Direction
+			}
+			if state.Search != "" {
+				got["search"] = state.Search
+			}
+			if state.PerPage > 0 {
+				got["perPage"] = strconv.Itoa(state.PerPage) // PHP keeps the query's text
+			}
+			want := pick(c["json"].(map[string]any), "sortColumn", "sortDirection", "search", "page", "perPage")
+			assertJSON(t, "state", got, want)
 		})
 	}
 }

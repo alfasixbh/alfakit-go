@@ -268,3 +268,18 @@ func TestNestedLayoutKeys(t *testing.T) {
 	keys := []any{schemas[0]["key"], schemas[0]["schema"].([]Map)[1]["key"], schemas[1]["key"]}
 	assertJSON(t, "keys", keys, []string{"section-0", "section-0.grid-1", "section-2"})
 }
+
+// TestMultipleSelectItems checks that each chosen item must be an option (PHP: `tags.*`).
+func TestMultipleSelectItems(t *testing.T) {
+	scope := NewScope("admin", PanelUser{}).WithOperation(OperationCreate)
+	form := NewForm(NewSelect("tags").Multiple().Options(Option{"php", "PHP"}, Option{"go", "Go"}))
+	_, invalid, err := form.Validate(context.Background(), map[string]any{"tags": []any{"php", "cobol"}}, scope)
+	if err != nil || FirstMessages(invalid)["tags"] != "The selected tags is invalid." {
+		t.Fatalf("unknown item accepted: %v %v", invalid, err)
+	}
+	values, invalid, err := form.Validate(context.Background(), map[string]any{"tags": []any{"go"}}, scope)
+	if err != nil || len(invalid) > 0 {
+		t.Fatal(invalid, err)
+	}
+	assertJSON(t, "saved", values, map[string]any{"tags": []string{"go"}})
+}

@@ -2,6 +2,7 @@ package alfakit
 
 import (
 	"context"
+	"slices"
 	"strings"
 )
 
@@ -100,6 +101,9 @@ func (f *Form) Validate(ctx context.Context, data map[string]any, s *Scope) (map
 	return values, nil, nil
 }
 
+// untrimmed are the keys Laravel's TrimStrings middleware leaves alone.
+var untrimmed = []string{"current_password", "password", "password_confirmation"}
+
 // cleanInput trims text and turns empty text into null, through maps and lists.
 func cleanInput(value any) any {
 	switch v := value.(type) {
@@ -114,11 +118,15 @@ func cleanInput(value any) any {
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for key, item := range v {
-			if item == nil {
+			switch {
+			case item == nil:
 				out[key] = nil
-				continue
+			case slices.Contains(untrimmed, key) && item != "":
+				// Laravel's TrimStrings leaves passwords as typed.
+				out[key] = item
+			default:
+				out[key] = cleanInput(item)
 			}
-			out[key] = cleanInput(item)
 		}
 		return out
 	case []any:

@@ -12,7 +12,8 @@ import (
 )
 
 // Rule is one validation rule of a field: Laravel Go's rule, and the name PHP's rules list
-// writes it as (`max:120`), which tests compare with the fixtures.
+// writes it as (`max:120`), which tests compare with the fixtures. A rule PHP lists under
+// another path (a multiple select's `tags.*` items) has no name.
 type Rule struct {
 	Name  string
 	Check validation.Rule
@@ -44,7 +45,9 @@ func (r FieldRules) Names() []string {
 		names[0] = "required"
 	}
 	for _, rule := range r.Rules {
-		names = append(names, rule.Name)
+		if rule.Name != "" {
+			names = append(names, rule.Name)
+		}
 	}
 	return names
 }
@@ -62,8 +65,8 @@ func (r FieldRules) checks() []validation.Rule {
 	return checks
 }
 
-// Errors are a form's validation errors: the messages of each failed state path, in the
-// order of the form's fields.
+// Errors are a form's validation errors: the messages of each failed state path, ordered
+// by path.
 type Errors = validation.Errors
 
 // Validate checks data, keyed by state path (nested maps for dotted paths), against each

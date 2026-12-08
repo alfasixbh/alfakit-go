@@ -19,13 +19,14 @@ type Column interface {
 
 // TextColumn shows a record's attribute as text. PHP: Tables\Columns\TextColumn.
 type TextColumn struct {
-	name       string
-	label      *string
-	sortable   bool
-	searchable bool
-	badge      bool
-	hidden     Condition
-	format     func(state any, r *Record) any
+	name        string
+	label       *string
+	sortable    bool
+	searchable  bool
+	badge       bool
+	placeholder string
+	hidden      Condition
+	format      func(state any, r *Record) any
 }
 
 // NewTextColumn returns a column for an attribute (`author.name` for a relationship).
@@ -44,6 +45,9 @@ func (c *TextColumn) Searchable() *TextColumn { c.searchable = true; return c }
 
 // Badge shows the text in a badge.
 func (c *TextColumn) Badge() *TextColumn { c.badge = true; return c }
+
+// Placeholder is shown in empty cells.
+func (c *TextColumn) Placeholder(text string) *TextColumn { c.placeholder = text; return c }
 
 // Hidden hides the column (and leaves it out of the search).
 func (c *TextColumn) Hidden() *TextColumn { c.hidden = fixed(true); return c }
@@ -79,6 +83,7 @@ func (c *TextColumn) ToSchema(*Scope) Map {
 	m := Map{"type": "TextColumn", "name": c.name, "label": c.LabelText()}
 	putBool(m, "sortable", c.sortable)
 	putBool(m, "badge", c.badge)
+	putString(m, "placeholder", c.placeholder)
 	return m
 }
 
