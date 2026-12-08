@@ -25,7 +25,7 @@ import (
 var fieldFixtures = []string{"_Field", "TextInput", "Textarea", "Checkbox", "Toggle", "Hidden", "Radio", "CheckboxList", "ToggleButtons", "Select",
 	"DatePicker", "DateTimePicker", "TimePicker", "ColorPicker", "OneTimeCodeInput", "CodeEditor", "MoneyInput",
 	"TagsInput", "KeyValue", "Slider", "IconPicker",
-	"Repeater", "Builder", "Block"}
+	"Repeater", "Builder", "Block", "FileUpload"}
 
 // fieldCase is how to build a case: its components for the scope (the first is compared;
 // the others are its siblings), and adjustments.
@@ -65,18 +65,21 @@ func fixtureRecord() *Record {
 }
 
 var fieldSkips = map[string]string{
-	"_Field/content_slots":                "Icon and Html slot items are the layout area's components (text slots are covered by TestFieldSlots)",
-	"_Field/field_actions":                "action schemas (icon, iconPosition) belong to the actions area",
-	"CheckboxList/relationship":           "BelongsToMany relationships are not in DataSource yet",
-	"Select/relationship_multiple":        "BelongsToMany relationships are not in DataSource yet",
-	"Select/create_and_edit_option_forms": "create/edit option modals need the actions area's modal forms",
-	"KeyValue/custom_item_actions":        "customised item actions are action schemas (actions area)",
-	"Repeater/custom_item_actions":        "customised item actions are action schemas (actions area)",
-	"Repeater/customised_toggle_actions":  "customised item actions are action schemas (actions area)",
-	"Repeater/relationship":               "HasMany relationships are not in DataSource yet",
-	"Repeater/defer_loading_placeholder":  "deferLoading() needs the deferred schema endpoint (layout area)",
-	"Builder/customised_item_actions":     "customised item actions are action schemas (actions area)",
-	"Builder/defer_loading_placeholder":   "deferLoading() needs the deferred schema endpoint (layout area)",
+	"FileUpload/with_stored_files":         "file sizes and URLs are read from a disk in a request: covered by the playground's upload feature test",
+	"FileUpload/stored_file_on_disk":       "file sizes and URLs are read from a disk in a request: covered by the playground's upload feature test",
+	"FileUpload/stored_file_with_name_map": "the file's URL is read from a disk in a request (the name map is covered by TestFileUploadNameMap)",
+	"_Field/content_slots":                 "Icon and Html slot items are the layout area's components (text slots are covered by TestFieldSlots)",
+	"_Field/field_actions":                 "action schemas (icon, iconPosition) belong to the actions area",
+	"CheckboxList/relationship":            "BelongsToMany relationships are not in DataSource yet",
+	"Select/relationship_multiple":         "BelongsToMany relationships are not in DataSource yet",
+	"Select/create_and_edit_option_forms":  "create/edit option modals need the actions area's modal forms",
+	"KeyValue/custom_item_actions":         "customised item actions are action schemas (actions area)",
+	"Repeater/custom_item_actions":         "customised item actions are action schemas (actions area)",
+	"Repeater/customised_toggle_actions":   "customised item actions are action schemas (actions area)",
+	"Repeater/relationship":                "HasMany relationships are not in DataSource yet",
+	"Repeater/defer_loading_placeholder":   "deferLoading() needs the deferred schema endpoint (layout area)",
+	"Builder/customised_item_actions":      "customised item actions are action schemas (actions area)",
+	"Builder/defer_loading_placeholder":    "deferLoading() needs the deferred schema endpoint (layout area)",
 }
 
 var fieldCases = map[string]fieldCase{
@@ -499,7 +502,12 @@ func TestFieldFixtures(t *testing.T) {
 					m := schemas[0]
 					if want, ok := c["json"].(map[string]any); ok {
 						if _, sealed := want["uploadPolicy"]; sealed {
+							// Sealing needs the application's key: outside a request, check the
+							// field has a policy to seal (TestUploadPolicy opens a real one).
+							upload, isUpload := first.(*FileUpload)
 							if _, has := m["uploadPolicy"]; has {
+								m["uploadPolicy"] = "<encrypted>"
+							} else if _, ok := upload.policy(scope); isUpload && ok {
 								m["uploadPolicy"] = "<encrypted>"
 							}
 						}
@@ -585,7 +593,7 @@ func (f fixtureSource) Options(_ context.Context, q OptionsQuery) ([]Option, err
 // allFieldCases are the cases of every group.
 func allFieldCases() map[string]fieldCase {
 	all := map[string]fieldCase{}
-	for _, group := range []map[string]fieldCase{fieldCases, booleanCases, choiceCases, scalarCases, collectionCases, listCases} {
+	for _, group := range []map[string]fieldCase{fieldCases, booleanCases, choiceCases, scalarCases, collectionCases, listCases, uploadCases} {
 		for id, c := range group {
 			all[id] = c
 		}

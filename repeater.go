@@ -127,37 +127,67 @@ func itemRules(components []Component, s *Scope, data any, prefix string, into *
 	}
 }
 
-// itemStateUpdated runs the afterStateUpdated callbacks of the item field at u.Path, with
-// paths relative to the item.
-func itemStateUpdated(components []Component, u *StateUpdate, list, dataSegment string) {
-	rest, ok := strings.CutPrefix(u.Path, list+".")
+// findItemField is the item field at path (`items.0.name`) of a list at list, with the
+// item's scope and the item's state path (`items.0`, or `content.0.data` with a data
+// segment); nested lists are searched through their own itemField.
+func findItemField(components []Component, state map[string]any, s *Scope, path, list, dataSegment string) (Field, *Scope, string) {
+	rest, ok := strings.CutPrefix(path, list+".")
 	if !ok {
-		return
+		return nil, nil, ""
 	}
 	index, relative, ok := strings.Cut(rest, ".")
 	if !ok {
-		return
+		return nil, nil, ""
 	}
 	container := list + "." + index
 	if dataSegment != "" {
 		if relative, ok = strings.CutPrefix(relative, dataSegment+"."); !ok {
-			return
+			return nil, nil, ""
 		}
 		container += "." + dataSegment
 	}
-	item, _ := lookup(u.state, container)
-	scope := itemScope(u.Scope, item)
+	item, _ := lookup(state, container)
+	scope := itemScope(s, item)
 	var target Field
 	for _, field := range Fields(components, scope) {
 		if field.StatePath() == relative || (target == nil && strings.HasPrefix(relative, field.StatePath()+".")) {
 			target = field
 		}
 	}
+	return target, scope, container
+}
+
+// itemStateUpdated runs the afterStateUpdated callbacks of the item field at u.Path, with
+// paths relative to the item.
+func itemStateUpdated(components []Component, u *StateUpdate, list, dataSegment string) {
+	target, scope, container := findItemField(components, u.state, u.Scope, u.Path, list, dataSegment)
 	if base, ok := target.(fieldState); ok {
 		previous, previousScope := u.container, u.Scope
 		u.container, u.Scope = container, scope
 		base.afterStateUpdated(u)
 		u.container, u.Scope = previous, previousScope
+	}
+}
+
+// itemFielder is a field holding item fields (Repeater, Builder): itemField finds the one
+// at an absolute path, with its item's scope and the path relative to the item.
+type itemFielder interface {
+	itemField(path string, s *Scope) (Field, *Scope, string)
+}
+
+// ItemFieldAt is the field at path inside list items (`items.0.category_id`), with the
+// item's scope and the path relative to the item; nil when there is none.
+func ItemFieldAt(holder Field, path string, s *Scope) (Field, *Scope, string) {
+	for {
+		lists, ok := holder.(itemFielder)
+		if !ok {
+			return nil, nil, ""
+		}
+		field, scope, relative := lists.itemField(path, s)
+		if field == nil || field.StatePath() == relative {
+			return field, scope, relative
+		}
+		holder, path, s = field, relative, scope
 	}
 }
 
@@ -557,6 +587,11 @@ func normalizeItem(components []Component, item any) {
 	}
 }
 
+func (f *Repeater) itemField(path string, s *Scope) (Field, *Scope, string) {
+	field, scope, container := findItemField(f.components, s.State, s, path, f.StatePath(), "")
+	return field, scope, strings.TrimPrefix(path, container+".")
+}
+
 func (f *Repeater) afterStateUpdated(u *StateUpdate) {
 	if u.Path == f.StatePath() {
 		f.fieldBase.afterStateUpdated(u)
@@ -896,6 +931,21 @@ func (f *Builder) normalize(value any) any {
 		}
 	}
 	return value
+}
+
+func (f *Builder) itemField(path string, s *Scope) (Field, *Scope, string) {
+	rest, ok := strings.CutPrefix(path, f.StatePath()+".")
+	if !ok {
+		return nil, nil, ""
+	}
+	index, _, _ := strings.Cut(rest, ".")
+	kind, _ := lookup(s.State, f.StatePath()+"."+index+".type")
+	block := f.block(kind)
+	if block == nil {
+		return nil, nil, ""
+	}
+	field, scope, container := findItemField(block.components, s.State, s, path, f.StatePath(), "data")
+	return field, scope, strings.TrimPrefix(path, container+".")
 }
 
 func (f *Builder) afterStateUpdated(u *StateUpdate) {
