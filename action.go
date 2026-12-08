@@ -228,6 +228,11 @@ func NewEditAction(url func(r *Record) string) *Action {
 	return NewAction("edit").Label("Edit").Icon("pencil").Color("primary").RecordURL(url)
 }
 
+// NewViewAction opens a record's view page. PHP: Actions\ViewAction.
+func NewViewAction(url func(r *Record) string) *Action {
+	return NewAction("view").Label("View").Icon("eye").Color("gray").RecordURL(url)
+}
+
 // NewDeleteAction deletes a record after a confirmation. PHP: Actions\DeleteAction.
 func NewDeleteAction() *Action {
 	return NewAction("delete").Label("Delete").Icon("trash-2").Color("danger").

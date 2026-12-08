@@ -33,6 +33,7 @@ func (p *Panel) Routes(route *routing.Router) {
 		route.Post(p.URL("_alfakit/schema/validate"), p.validateStep)
 		route.Get(p.URL("{resource}"), p.list)
 		route.Get(p.URL("{resource}/create"), p.create)
+		route.Get(p.URL("{resource}/{record}"), p.view)
 		route.Get(p.URL("{resource}/{record}/edit"), p.edit)
 	})
 }
