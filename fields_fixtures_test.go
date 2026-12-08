@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	"go.laravel.com/validation/rule"
@@ -20,7 +21,8 @@ import (
 // in fieldSkips with the reason.
 
 // fieldFixtures are the fixture files this test covers.
-var fieldFixtures = []string{"_Field", "TextInput", "Textarea", "Checkbox", "Toggle", "Hidden", "Radio", "CheckboxList", "ToggleButtons", "Select"}
+var fieldFixtures = []string{"_Field", "TextInput", "Textarea", "Checkbox", "Toggle", "Hidden", "Radio", "CheckboxList", "ToggleButtons", "Select",
+	"DatePicker", "DateTimePicker", "TimePicker", "ColorPicker", "OneTimeCodeInput", "CodeEditor", "MoneyInput"}
 
 // fieldCase is how to build a case: its components for the scope (the first is compared;
 // the others are its siblings), and adjustments.
@@ -242,6 +244,56 @@ var choiceCases = map[string]fieldCase{
 		Option{"between", "Between"}, Option{"justify", "Justify"}))},
 }
 
+var scalarCases = map[string]fieldCase{
+	"DatePicker/bare": {build: single(NewDatePicker("published_at"))},
+	"DatePicker/all_options": {build: single(NewDatePicker("published_at").Format("Y-m-d").DisplayFormat("d/m/Y").MinDate("2026-01-01").
+		MaxDate(time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)).DisabledDates("2026-01-05", "2026-01-06").Native(false).
+		Timezone("Asia/Bahrain").FirstDayOfWeek(6).DefaultFocusedDate("2026-03-01").CloseOnDateSelection(true).Locale("ar").
+		Datalist("2026-01-01").Prefix("On").SuffixIcon("heroicon-o-calendar"))},
+	"DatePicker/week_starts_on_monday": {build: single(NewDatePicker("d").WeekStartsOnMonday())},
+	"DatePicker/week_starts_on_sunday": {build: single(NewDatePicker("d").WeekStartsOnSunday())},
+	"DatePicker/with_record": one(func(s *Scope) Component {
+		published, _ := parseMoment(s.Record.Text("published_at"))
+		return NewDatePicker("published_at").MinDate(published)
+	}),
+	"DateTimePicker/bare": {build: single(NewDateTimePicker("published_at"))},
+	"DateTimePicker/seconds_and_steps": {build: single(NewDateTimePicker("published_at").Seconds(true).HoursStep(2).MinutesStep(15).
+		SecondsStep(10).Native(false))},
+	"DateTimePicker/without_seconds_with_timezone": {build: single(NewDateTimePicker("published_at").Seconds(false).
+		Timezone("America/New_York").DisplayFormat("M j, Y H:i"))},
+	"DateTimePicker/with_record": {build: single(NewDateTimePicker("published_at"))},
+	"DateTimePicker/bounds_and_locale": {build: single(NewDateTimePicker("published_at").MinDate("2026-01-01 08:00").MaxDate("2026-12-31 18:00").
+		DisabledDates("2026-01-05").DefaultFocusedDate("2026-02-01").Locale("fr").Datalist("2026-01-01 09:00"))},
+	"TimePicker/bare":    {build: single(NewTimePicker("starts_at"))},
+	"TimePicker/seconds": {build: single(NewTimePicker("starts_at").Seconds(true).MinutesStep(5))},
+	"TimePicker/format":  {build: single(NewTimePicker("starts_at").Format("H:i").Seconds(false))},
+	"TimePicker/bounds_and_steps": {build: single(NewTimePicker("starts_at").DisplayFormat("g:i A").MinDate("09:00").MaxDate("17:30").
+		HoursStep(1).SecondsStep(15).Seconds(true).Locale("de").Datalist("09:00", "12:00").DefaultFocusedDate("10:00").
+		DisabledDates("2026-01-05"))},
+
+	"ColorPicker/bare":           {build: single(NewColorPicker("color"))},
+	"ColorPicker/hsl":            {build: single(NewColorPicker("color").HSL())},
+	"ColorPicker/rgb":            {build: single(NewColorPicker("color").RGB())},
+	"ColorPicker/rgba":           {build: single(NewColorPicker("color").RGBA())},
+	"ColorPicker/format_closure": {build: single(NewColorPicker("color").Format("rgb"))},
+
+	"OneTimeCodeInput/bare":          {build: single(NewOneTimeCodeInput("code"))},
+	"OneTimeCodeInput/length_submit": {build: single(NewOneTimeCodeInput("code").Length(4).SubmitOnCompletion())},
+
+	"CodeEditor/bare": {build: single(NewCodeEditor("code"))},
+	"CodeEditor/all_options": {build: single(NewCodeEditor("code").Language("javascript").LineNumbers(false).Wrap().TabSize(2).
+		MinHeight(100).MaxHeight(400).MaxLength(5000))},
+	"CodeEditor/language_string": {build: single(NewCodeEditor("code").Language("php"))},
+
+	"MoneyInput/bare": {build: single(NewMoneyInput("price"))},
+	"MoneyInput/all_options": {build: single(NewMoneyInput("price").Currency("BHD").MinValue(0).MaxValue(999.999).MinorUnits().
+		PrefixIcon("heroicon-o-banknotes").Suffix("per unit"))},
+	"MoneyInput/zero_decimal_currency": {build: single(NewMoneyInput("price").Currency("JPY"))},
+	"MoneyInput/currency_closure": many(func(s *Scope) []Component {
+		return []Component{NewMoneyInput("price").Currency(text(s.Get("currency"))), NewSelect("currency").Options(Option{"EUR", "EUR"})}
+	}),
+}
+
 // single is a case of one component that does not depend on the scope.
 func single(component Component) func(*Scope) []Component {
 	return func(*Scope) []Component { return []Component{component} }
@@ -449,7 +501,7 @@ func (f fixtureSource) Options(_ context.Context, q OptionsQuery) ([]Option, err
 // allFieldCases are the cases of every group.
 func allFieldCases() map[string]fieldCase {
 	all := map[string]fieldCase{}
-	for _, group := range []map[string]fieldCase{fieldCases, booleanCases, choiceCases} {
+	for _, group := range []map[string]fieldCase{fieldCases, booleanCases, choiceCases, scalarCases} {
 		for id, c := range group {
 			all[id] = c
 		}
