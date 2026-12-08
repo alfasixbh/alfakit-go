@@ -41,5 +41,27 @@ func database(ctx context.Context) error {
 		}
 	}
 
-	return nil
+	return seedCommentsAndTags(ctx)
+}
+
+// seedCommentsAndTags adds comments (has-many) and tags (belongs-to-many) for the posts'
+// relation managers and the nested comments pages.
+func seedCommentsAndTags(ctx context.Context) error {
+	now := time.Now().UTC()
+	comments := []struct {
+		post int
+		body string
+	}{{1, "First!"}, {1, "Thanks for writing this."}, {2, "Looking forward to the review."}}
+	for _, comment := range comments {
+		err := db.Table("comments").Insert(ctx, db.Values{"post_id": comment.post, "body": comment.body, "created_at": now, "updated_at": now})
+		if err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{"php", "go", "laravel"} {
+		if err := db.Table("tags").Insert(ctx, db.Values{"name": name, "created_at": now, "updated_at": now}); err != nil {
+			return err
+		}
+	}
+	return db.Table("post_tag").Insert(ctx, db.Values{"post_id": 1, "tag_id": 2, "note": "main"})
 }
