@@ -8,4 +8,3 @@ import Welcome from './pages/Welcome';
 void createAlfakit({
     pages: { 'Auth/Login': Login, Error, Welcome },
 });
-
