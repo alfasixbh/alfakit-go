@@ -25,7 +25,7 @@ func (p *Panel) resolve(r *web.Request, slug string) (*pageRequest, *web.Respons
 		return nil, web.Abort(http.StatusNotFound)
 	}
 	scope := NewScope(p.id, user).WithSource(resource.Source())
-	scope.Request = r
+	scope.Request, scope.Formatting = r, p.format
 	return &pageRequest{user: user, resource: resource, scope: scope}, nil
 }
 
@@ -214,7 +214,7 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 		headerActions = append(headerActions, NewViewAction(func(r *Record) string { return p.viewURL(resource, r) }).ToSchema(record, scope))
 	}
 
-	return p.render(scope, Map{
+	return p.render(scope, withoutEmpty(Map{
 		"class":         resource.Slug() + "/edit",
 		"layout":        "app",
 		"title":         title,
@@ -224,7 +224,7 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 		"content":       []Map{block},
 		"token":         token,
 		"record":        record.Key,
-	})
+	}))
 }
 
 // view is a record's view page (`/{panel}/{slug}/{record}`): the resource's infolist, with
@@ -270,7 +270,7 @@ func (p *Panel) view(r *web.Request) *web.Response {
 	}
 	name := RecordTitle(resource, record)
 
-	return p.render(scope, Map{
+	return p.render(scope, withoutEmpty(Map{
 		"class":         resource.Slug() + "/view",
 		"layout":        "app",
 		"title":         name,
@@ -280,7 +280,15 @@ func (p *Panel) view(r *web.Request) *web.Response {
 		"content":       []Map{infolist.Block(scope)},
 		"token":         token,
 		"record":        record.Key,
-	})
+	}))
+}
+
+// withoutEmpty drops a page's empty header actions, as PHP's page props leave them out.
+func withoutEmpty(page Map) Map {
+	if actions, ok := page["headerActions"].([]Map); ok && len(actions) == 0 {
+		delete(page, "headerActions")
+	}
+	return page
 }
 
 // formActions are a form page's submit and cancel buttons.

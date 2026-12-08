@@ -143,8 +143,9 @@ cases you skip with the reason.
   SVG markup and URLs are not ported.
 - Formatting: locales en, de, fr, nl, hi_IN (others fall back to English); dates are English
   in every locale; currency names, file sizes, `toMinorUnits`, `Html::toText` and Markdown
-  are not ported (`markdown()` sends escaped paragraphs). The panel always formats with
-  `DefaultFormatting()` (en, USD, UTC): set `Scope.Formatting` per request to change it.
+  are not ported (`markdown()` sends escaped paragraphs). A panel formats with
+  `Panel.Formatting(...)` (default en, USD, UTC), which also feeds the `localization` prop;
+  there is no per-user or per-request locale yet.
 - Layout: `deferLoading()` is accepted and ignored (children are always sent); fields under a
   `relationship()` are shown and validated but not saved (the related record is not written);
   wizard step hooks and the `halted` answer are not ported.

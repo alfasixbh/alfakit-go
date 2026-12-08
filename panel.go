@@ -24,6 +24,7 @@ type Panel struct {
 	loginURL  string
 	errorPage string
 	resources []Resource
+	format    Formatting
 	user      func(r *web.Request) (PanelUser, bool)
 }
 
@@ -39,6 +40,7 @@ func NewPanel[U any, P interface {
 		path:     id,
 		brand:    "AlfaKit",
 		rootView: "app",
+		format:   DefaultFormatting(),
 		user: func(r *web.Request) (PanelUser, bool) {
 			user := r.User[U]()
 			if user == nil {
@@ -71,6 +73,11 @@ func (p *Panel) LoginURL(url string) *Panel { p.loginURL = url; return p }
 // ErrorPage is the Inertia component that renders the panel's error responses (403, 404),
 // such as the application's "Error" page; "" uses the application's error handler.
 func (p *Panel) ErrorPage(component string) *Panel { p.errorPage = component; return p }
+
+// Formatting sets the locale, currency and timezones the panel shows values in (default
+// en, USD, UTC): infolist entries format with it, and the renderers get it as
+// `localization`.
+func (p *Panel) Formatting(formatting Formatting) *Panel { p.format = formatting; return p }
 
 // ID is the panel's id.
 func (p *Panel) ID() string { return p.id }
@@ -178,12 +185,21 @@ func (p *Panel) shared(r *web.Request, user PanelUser) Map {
 		"auth":     Map{"login": p.login(), "register": nil, "passwordReset": nil},
 		"flashKey": "alfakitNotifications",
 		"localization": Map{
-			"code": "en", "tag": "en", "label": "English", "direction": "ltr", "fallbackLocale": "en",
-			"firstDayOfWeek": 0, "currency": "USD", "timezone": "UTC", "switcher": false,
+			"code": p.format.Locale, "tag": strings.ReplaceAll(p.format.Locale, "_", "-"), "label": localeLabel(p.format.Locale),
+			"direction": "ltr", "fallbackLocale": "en", "firstDayOfWeek": 0,
+			"currency": p.format.Currency, "timezone": p.format.Timezone, "switcher": false,
 			"switcherPosition": "user-menu", "locales": []any{},
 		},
 		"csrf": csrf,
 		// Every renderer string has an English default in the client.
 		"translations": Map{},
 	}
+}
+
+// localeLabel is a locale's label in the renderer's (hidden) language switcher.
+func localeLabel(locale string) string {
+	if locale == "en" {
+		return "English"
+	}
+	return locale
 }
