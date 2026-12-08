@@ -70,3 +70,10 @@ func list[T any](items []T) []T {
 	}
 	return items
 }
+
+// putMap sets a map unless it is empty (PHP's `$array ?: null`).
+func putMap(m Map, key string, value Map) {
+	if len(value) > 0 {
+		m[key] = value
+	}
+}
