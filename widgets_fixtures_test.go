@@ -44,24 +44,24 @@ func schemaOf(t *testing.T, w Widget, ctx *WidgetContext) Map {
 
 func TestStatsMatchPHP(t *testing.T) {
 	cases := map[string]*Stat{
-		"minimal_int":                     NewStat("Orders", 120),
-		"float_value":                     NewStat("Ratio", 0.25),
-		"bool_value":                      NewStat("Paid", true),
-		"null_value_kept":                 NewStat("Refunds", nil),
-		"null_value_placeholder":          NewStat("Refunds", nil).Placeholder("—"),
-		"empty_string_placeholder":        NewStat("Refunds", "").Placeholder("n/a"),
-		"placeholder_ignored_when_value":  NewStat("Refunds", 0).Placeholder("n/a"),
-		"description_icon_color":          NewStat("Revenue", "$12,340").Description("+12%").DescriptionIcon("trending-up").DescriptionColor("success"),
-		"description_icon_after_string":   NewStat("A", 1).Description("x").DescriptionIcon("arrow-down").DescriptionIconPosition("after"),
+		"minimal_int":                      NewStat("Orders", 120),
+		"float_value":                      NewStat("Ratio", 0.25),
+		"bool_value":                       NewStat("Paid", true),
+		"null_value_kept":                  NewStat("Refunds", nil),
+		"null_value_placeholder":           NewStat("Refunds", nil).Placeholder("—"),
+		"empty_string_placeholder":         NewStat("Refunds", "").Placeholder("n/a"),
+		"placeholder_ignored_when_value":   NewStat("Refunds", 0).Placeholder("n/a"),
+		"description_icon_color":           NewStat("Revenue", "$12,340").Description("+12%").DescriptionIcon("trending-up").DescriptionColor("success"),
+		"description_icon_after_string":    NewStat("A", 1).Description("x").DescriptionIcon("arrow-down").DescriptionIconPosition("after"),
 		"description_icon_before_not_sent": NewStat("A", 1).DescriptionIcon("arrow-up").DescriptionIconPosition("before"),
-		"description_icon_bad_position":   NewStat("A", 1).DescriptionIcon("arrow-up").DescriptionIconPosition("sideways"),
-		"color_also_chart_color":          NewStat("A", 1).Color("success").Chart(1, 2, 3),
-		"chart_color_override":            NewStat("A", 1).Color("success").Chart(1, 2).ChartColor("danger"),
-		"chart_keyed_becomes_list":        NewStat("A", 1).Chart(3, 5, 1.5),
-		"chart_empty_array":               NewStat("A", 1).Chart(),
-		"url_new_tab":                     NewStat("A", 1).URL("https://example.com", true),
-		"url_unsafe_dropped":              NewStat("A", 1).URL("javascript:alert(1)", true),
-		"extra_attributes":                NewStat("A", 1).ExtraAttributes(Map{"class": "ring-1", "data-x": "y"}),
+		"description_icon_bad_position":    NewStat("A", 1).DescriptionIcon("arrow-up").DescriptionIconPosition("sideways"),
+		"color_also_chart_color":           NewStat("A", 1).Color("success").Chart(1, 2, 3),
+		"chart_color_override":             NewStat("A", 1).Color("success").Chart(1, 2).ChartColor("danger"),
+		"chart_keyed_becomes_list":         NewStat("A", 1).Chart(3, 5, 1.5),
+		"chart_empty_array":                NewStat("A", 1).Chart(),
+		"url_new_tab":                      NewStat("A", 1).URL("https://example.com", true),
+		"url_unsafe_dropped":               NewStat("A", 1).URL("javascript:alert(1)", true),
+		"extra_attributes":                 NewStat("A", 1).ExtraAttributes(Map{"class": "ring-1", "data-x": "y"}),
 		"everything": NewStat("Revenue", 1234).Placeholder("—").Description("Up").DescriptionIcon("trending-up").
 			DescriptionIconPosition("after").DescriptionColor("success").Color("primary").Icon("dollar-sign").
 			Chart(1, 2).ChartColor("info").URL("/r", false).ExtraAttributes(Map{"id": "rev"}),
@@ -139,7 +139,9 @@ func TestCustomWidgetsMatchPHP(t *testing.T) {
 }
 
 func TestColumnSpansMatchPHP(t *testing.T) {
-	span := func(value any) any { return LazyWidgetSchema(NewCustomWidget("x", "X").ColumnSpan(value))["columnSpan"] }
+	span := func(value any) any {
+		return LazyWidgetSchema(NewCustomWidget("x", "X").ColumnSpan(value))["columnSpan"]
+	}
 	spanOf := func(name string) any { return widgetJSON(t, "widget", name).(map[string]any)["columnSpan"] }
 	assertJSON(t, "int", span(2), spanOf("column_span_int"))
 	assertJSON(t, "full", span("full"), spanOf("column_span_full"))

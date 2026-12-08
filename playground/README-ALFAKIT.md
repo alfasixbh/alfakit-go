@@ -24,8 +24,12 @@ used here through a `replace` directive); read `../PORTING.md`.
 
 | File | What it does |
 | --- | --- |
-| `admin/admin.go` | The `/admin` and `/team` panels |
-| `admin/posts.go` | The Posts resource: its data source, form and table |
+| `admin/admin.go` | The `/admin`, `/team` and `/reports` panels |
+| `admin/posts.go` | The Posts resource: its data source, form, table, relation managers and footer widgets |
+| `admin/dashboard.go` | The dashboard's widgets and filters |
+| `admin/comments.go` | Comments, nested under posts (`/admin/posts/{post}/comments`) |
 | `models/panel_user.go` | How the panels show the signed-in user |
 | `tests/feature/panel_test.go` | Pages and endpoints through HTTP and SQL |
+| `tests/feature/widgets_test.go` | Dashboards, widgets, relation managers and nested resources through HTTP |
 | `tests/browser/smoke.mjs` | The walkthrough in Chrome |
+| `tests/browser/widgets.mjs` | Dashboards, widgets, relation managers and nested resources in Chrome (fresh seed) |

@@ -221,7 +221,9 @@ func NewRelationEditAction() *Action {
 
 // NewRelationDeleteAction deletes the related record after a confirmation.
 func NewRelationDeleteAction() *Action {
-	return NewAction("delete").Label(relationDelete).Icon("trash-2").Color("danger").RequiresConfirmation().
+	return NewAction("delete").Label(relationDelete).Icon("trash-2").Color("danger").
+		Modal(Modal{SubmitLabel: relationDelete}).
+		ModalHeadingUsing(func(_ *Record, title string) string { return relationDelete + " " + title }).
 		Action(func(call *ActionCall) (ActionResult, error) {
 			if call.Record == nil {
 				return ActionResult{}, notFound()
@@ -258,7 +260,9 @@ func NewAttachAction() *Action {
 // NewDetachAction (belongs-to-many) unlinks the record after a confirmation (the record
 // stays).
 func NewDetachAction() *Action {
-	return NewAction("detach").Label(relationDetach).Icon("unlink").Color("danger").RequiresConfirmation().
+	return NewAction("detach").Label(relationDetach).Icon("unlink").Color("danger").
+		Modal(Modal{SubmitLabel: relationDetach}).
+		ModalHeadingUsing(func(_ *Record, title string) string { return relationDetach + " " + title }).
 		Action(func(call *ActionCall) (ActionResult, error) {
 			attacher, ok := call.Source.(AttachingSource)
 			if !ok {

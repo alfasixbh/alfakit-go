@@ -264,7 +264,9 @@ func TestRelationManagerActions(t *testing.T) {
 
 	// Delete: a confirmation; another post's comment is not found.
 	json.Get(modal(url.Values{"component": {"relationManager:comments"}, "action": {"delete"}, "record": {"2"}})).AssertOK().
-		AssertJSONPath("requiresConfirmation", true)
+		AssertJSONPath("requiresConfirmation", true).
+		AssertJSONPath("heading", "Delete Thanks for writing this.").
+		AssertJSONPath("submitLabel", "Delete")
 	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:comments", "action": "delete", "record": 3})).AssertNotFound()
 	client.AssertDatabaseHas("comments", db.Values{"id": 3})
 	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:comments", "action": "delete", "record": 2})).AssertRedirect("/admin/posts/1/edit")

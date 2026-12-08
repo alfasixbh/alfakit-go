@@ -19,6 +19,12 @@ idiomatic Go.
   - tables: `table.go`, `table_state.go`, `text_column.go` (also the `Column` interface);
     data: `source.go` (`DataSource`, `ListQuery`, `Constraint`), `table_source.go`.
   - actions: `action.go` (`Action`, `Modal`, Create/Edit/Delete).
+  - widgets: `widget.go` (`Widget`, grids, lazy loads and polls), `stats_overview_widget.go`,
+    `chart_widget.go`, `table_widget.go`, `custom_widget.go`; `dashboard.go` (the dashboard
+    page, its filters, list header/footer widgets).
+  - relations: `related_source.go` (`TableSource.HasMany`/`BelongsToMany`, `RelatedSource`),
+    `relation_manager.go` (managers on edit pages, their actions and modals), `nested.go`
+    (resources under a parent record).
   - panel and HTTP: `resource.go`, `panel.go`, `routes.go` (routes, the panel's Inertia and
     auth middleware), `pages.go` (list/create/edit), `endpoints.go` (`_alfakit/actions`,
     `_alfakit/actions/modal`, logout), `token.go`.
@@ -124,6 +130,15 @@ Then add the fixture's cases to the table in the area's `*_fixtures_test.go`, an
 cases you skip with the reason.
 
 ## Known divergences from the PHP JSON (to close as areas are ported)
+
+- Widgets: ids are given (`NewStatsOverviewWidget("post-stats")`), PHP derives them from the
+  class (`fx-widgets-kpi-stats`); no `live()` (realtime), customizable dashboards, page
+  table widgets (`InteractsWithPageTable`), `canView()` from policies or actions inside
+  widgets (table widget rows, a chart's empty-state buttons are links only; the endpoints
+  refuse `widget:…` components). One dashboard per panel, at its root.
+- Relation managers: components are `relationManager:<relationship>` (PHP: the class);
+  no relation groups, sub-navigation, view pages or `ManageRelatedRecords` pages. Nested
+  resources' parent breadcrumb opens the parent's edit page (PHP: its view page).
 
 - Form pages: the submit action has no `hasModal`, and there is no "Create & create
   another" action.
