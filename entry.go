@@ -424,10 +424,10 @@ func (e *entryBase[T]) render(kind string, ctx *SchemaContext, props Map, state,
 	putValue(m, "url", url)
 	putBool(m, "openUrlInNewTab", e.newTab)
 	putString(m, "tooltip", e.tooltip)
-	if text, ok := escapedContent(e.helperText); ok {
+	if text, ok := entryContent(e.helperText); ok {
 		m["helperText"] = text
 	}
-	if text, ok := escapedContent(e.hint); ok {
+	if text, ok := entryContent(e.hint); ok {
 		m["hint"] = text
 	}
 	if e.hintIcon != "" {
@@ -479,7 +479,7 @@ func (e *entryBase[T]) context(ctx *SchemaContext) Map {
 			m["record"] = values
 		}
 	}
-	if !phpEmpty(e.exposeData) {
+	if !entryEmpty(e.exposeData) {
 		m["data"] = e.exposeData
 	}
 	if ctx.StatePath != "" {
@@ -573,9 +573,9 @@ func entryActions(actions []*Action, s *Scope, disabled bool) []Map {
 	return out
 }
 
-// escapedContent is a text-or-markup option as PHP sends it through Html::from(): text
+// entryContent is a text-or-markup option as PHP sends it through Html::from(): text
 // escaped, markup kept; false when unset.
-func escapedContent(value any) (string, bool) {
+func entryContent(value any) (string, bool) {
 	if value == nil {
 		return "", false
 	}
@@ -906,8 +906,8 @@ func isBlank(value any) bool {
 	return false
 }
 
-// phpEmpty is PHP's empty(): null, false, 0, "", "0", empty lists and maps.
-func phpEmpty(value any) bool {
+// entryEmpty is PHP's empty(): null, false, 0, "", "0", empty lists and maps.
+func entryEmpty(value any) bool {
 	switch v := plain(value).(type) {
 	case nil:
 		return true
