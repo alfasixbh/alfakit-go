@@ -50,9 +50,20 @@ func (p *Panel) Routes(route *routing.Router) {
 		for _, page := range p.pages {
 			route.Get(p.URL(page.Slug()), func(r *web.Request) *web.Response { return p.customPage(r, page) })
 		}
-		route.Get(p.URL("{resource}"), p.list)
-		route.Get(p.URL("{resource}/create"), p.create)
-		route.Get(p.URL("{resource}/{record}/edit"), p.edit)
+		// Each resource's routes start with its slug, so they never clash with the panel's
+		// own pages (`password-reset/reset/{token}`).
+		for _, resource := range p.resources {
+			slug := resource.Slug()
+			bind := func(handler web.Handler) web.Handler {
+				return func(r *web.Request) *web.Response {
+					r.SetPathValue("resource", slug)
+					return handler(r)
+				}
+			}
+			route.Get(p.URL(slug), bind(p.list))
+			route.Get(p.URL(slug+"/create"), bind(p.create))
+			route.Get(p.URL(slug+"/{record}/edit"), bind(p.edit))
+		}
 	})
 }
 
@@ -63,14 +74,20 @@ type panelInertia struct {
 }
 
 // Handle runs Inertia with the panel's root view, error page and shared props, and names
-// the request's language in Content-Language.
+// the request's language in Content-Language. The root view gets the language as `.Data.lang`
+// and its direction as `.Data.dir`: `<html lang="{{or .Data.lang "en"}}" dir="{{or .Data.dir "ltr"}}">`.
 func (m panelInertia) Handle(r *web.Request, next web.Next) *web.Response {
+	locale := m.panel.localeOf(r, m.panel.users.current(r))
 	res := inertia.Middleware{
 		RootView:  m.panel.rootView,
 		ErrorPage: m.panel.errorPage,
 		Share:     m.panel.share,
-	}.Handle(r, next)
-	return res.WithHeader("Content-Language", m.panel.localeOf(r, m.panel.users.current(r)).Tag())
+	}.Handle(r, func(r *web.Request) *web.Response {
+		inertia.ViewData(r, "lang", locale.Tag())
+		inertia.ViewData(r, "dir", locale.Direction())
+		return next(r)
+	})
+	return res.WithHeader("Content-Language", locale.Tag())
 }
 
 // visit is what the shared props of a request are built for.

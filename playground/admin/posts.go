@@ -10,11 +10,13 @@ var posts = alfakit.NewTableSource("posts").BelongsTo("author", "users", "author
 // Posts is the posts table, managed at /admin/posts.
 type Posts struct{}
 
-func (Posts) Slug() string                 { return "posts" }
-func (Posts) ModelLabel() string           { return "post" }
-func (Posts) NavigationIcon() string       { return "file-text" }
-func (Posts) RecordTitleAttribute() string { return "title" }
-func (Posts) Source() alfakit.DataSource   { return posts }
+func (Posts) Slug() string                           { return "posts" }
+func (Posts) ModelLabel() string                     { return "post" }
+func (Posts) NavigationIcon() string                 { return "file-text" }
+func (Posts) NavigationGroup() string                { return "Content" }
+func (Posts) GloballySearchableAttributes() []string { return []string{"title"} }
+func (Posts) RecordTitleAttribute() string           { return "title" }
+func (Posts) Source() alfakit.DataSource             { return posts }
 
 func (Posts) Form(s *alfakit.Scope) *alfakit.Form {
 	return alfakit.NewForm(

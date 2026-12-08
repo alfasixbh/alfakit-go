@@ -231,7 +231,8 @@ func TestPanelsKeepTheirOwnRoutes(t *testing.T) {
 	res := client.Get("/team/posts").AssertOK().
 		AssertProp("alfakit.id", "team").
 		AssertProp("alfakit.brandName", "Team").
-		AssertProp("alfakit.navigation.0.items.0.url", "/team/posts").
+		AssertProp("alfakit.navigation.0.items.0.url", "/team").
+		AssertProp("alfakit.navigation.1.items.0.url", "/team/posts").
 		AssertProp("alfakit.endpoints.action", "/team/_alfakit/actions").
 		AssertProp("page.headerActions", []any{}).
 		AssertPropMissing("page.content.0.records.0.actions").
