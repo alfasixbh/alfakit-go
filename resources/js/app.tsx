@@ -1,9 +1,11 @@
 import '../css/app.css';
-import { createInertiaApp } from '@inertiajs/react';
+import { createAlfakit } from '@alfakit/react';
+import Error from './pages/Error';
+import Login from './pages/Auth/Login';
+import Welcome from './pages/Welcome';
 
-void createInertiaApp({
-    serverHead: true,
-    progress: {
-        color: '#F53003',
-    },
+// AlfaKit renders the panel pages (`Alfakit/Page`); the app's own pages are listed here.
+void createAlfakit({
+    pages: { 'Auth/Login': Login, Error, Welcome },
 });
+
