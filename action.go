@@ -40,7 +40,10 @@ type Modal struct {
 	Heading     string
 	Description string
 	SubmitLabel string
+	CancelLabel string
 	Icon        string
+	// IconColor is the icon's color (default: the action's color).
+	IconColor string
 }
 
 // Action is a button on a page or a table row. It opens a URL, or runs a handler on the
@@ -181,6 +184,10 @@ func (a *Action) ModalSchema(r *Record, title string) Map {
 	if submit == "" {
 		submit = "Confirm"
 	}
+	cancel := modal.CancelLabel
+	if cancel == "" {
+		cancel = "Cancel"
+	}
 	m := Map{
 		"name":                 a.name,
 		"heading":              heading,
@@ -191,7 +198,7 @@ func (a *Action) ModalSchema(r *Record, title string) Map {
 		"closeByEscaping":      true,
 		"closeButton":          true,
 		"submitLabel":          submit,
-		"cancelLabel":          "Cancel",
+		"cancelLabel":          cancel,
 		"requiresConfirmation": true,
 	}
 	icon := modal.Icon
@@ -199,9 +206,12 @@ func (a *Action) ModalSchema(r *Record, title string) Map {
 		icon = a.icon
 	}
 	putString(m, "icon", icon)
-	if a.color != "" {
-		m["iconColor"], m["submitColor"] = a.color, a.color
+	iconColor := modal.IconColor
+	if iconColor == "" {
+		iconColor = a.color
 	}
+	putString(m, "iconColor", iconColor)
+	putString(m, "submitColor", a.color)
 	if r != nil {
 		m["record"] = r.Key
 	}

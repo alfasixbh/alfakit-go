@@ -31,6 +31,8 @@ type Select struct {
 	selectablePlaceholder bool
 	minItems              *int
 	maxItems              *int
+	reorderable           bool
+	boolean               bool
 }
 
 // NewSelect returns a select for a state path.
@@ -55,6 +57,7 @@ func (f *Select) OptionsUsing(options func(s *Scope) []Option) *Select {
 // Boolean offers Yes (1) and No (0).
 func (f *Select) Boolean() *Select {
 	f.options = []Option{{Value: "1", Label: "Yes"}, {Value: "0", Label: "No"}}
+	f.boolean = true
 	if f.placeholder == "" {
 		f.placeholder = "-"
 	}
@@ -92,6 +95,9 @@ func (f *Select) MinItems(count int) *Select { f.minItems = &count; return f }
 // MaxItems is the most options a multiple select accepts.
 func (f *Select) MaxItems(count int) *Select { f.maxItems = &count; return f }
 
+// Reorderable lets the user reorder a multiple select's choices.
+func (f *Select) Reorderable() *Select { f.reorderable = true; return f }
+
 // OptionsFor are the choices for the scope.
 func (f *Select) OptionsFor(s *Scope) []Option {
 	switch {
@@ -117,6 +123,7 @@ func (f *Select) ToSchema(c *SchemaContext) Map {
 	m["selectablePlaceholder"] = f.selectablePlaceholder
 	putInt(m, "minItems", f.minItems)
 	putInt(m, "maxItems", f.maxItems)
+	putBool(m, "reorderable", f.reorderable)
 	return m
 }
 
@@ -148,7 +155,8 @@ func (f *Select) Dehydrate(value any, s *Scope) (any, bool) {
 	return value, f.keep(s)
 }
 
-// Rules accept only the options (`in:`), or for a multiple select a list of them.
+// Rules accept only the options (`in:`); a multiple select accepts a list (as in PHP, its
+// items are not checked against the options yet).
 func (f *Select) Rules(s *Scope) FieldRules {
 	var own []Rule
 	allowed := []string{}
@@ -164,9 +172,8 @@ func (f *Select) Rules(s *Scope) FieldRules {
 		if f.maxItems != nil {
 			own = append(own, NewRule("max:"+strconv.Itoa(*f.maxItems), rule.Max(*f.maxItems)))
 		}
-		if len(allowed) > 0 || f.relationship != "" {
-			own = append(own, NewRule("in:"+quoted(allowed), oneOf(allowed)))
-		}
+	case f.boolean:
+		// PHP's boolean select has no rule of its own; its options are fixed.
 	case len(allowed) > 0 || f.relationship != "":
 		own = append(own, NewRule("in:"+quoted(allowed), oneOf(allowed)))
 	}

@@ -16,6 +16,8 @@ type Table struct {
 	perPage           int
 	pageOptions       []int
 	searchPlaceholder string
+	searchDebounce    int
+	searchOnBlur      bool
 	emptyHeading      string
 	modelLabel        string
 	pluralModelLabel  string
@@ -50,6 +52,12 @@ func (t *Table) DefaultPerPage(perPage int) *Table { t.perPage = perPage; return
 
 // SearchPlaceholder is shown in the empty search box.
 func (t *Table) SearchPlaceholder(text string) *Table { t.searchPlaceholder = text; return t }
+
+// SearchDebounce is how long the search waits after typing, in milliseconds (default 500).
+func (t *Table) SearchDebounce(milliseconds int) *Table { t.searchDebounce = milliseconds; return t }
+
+// SearchOnBlur searches when the box loses focus rather than while typing.
+func (t *Table) SearchOnBlur() *Table { t.searchOnBlur = true; return t }
 
 // EmptyStateHeading is shown when there are no records ("No posts").
 func (t *Table) EmptyStateHeading(text string) *Table { t.emptyHeading = text; return t }
@@ -207,6 +215,10 @@ func (t *Table) schema(state TableState, query ListQuery, records []*Record, tot
 	if placeholder == "" {
 		placeholder = "Search"
 	}
+	debounce := t.searchDebounce
+	if debounce == 0 {
+		debounce = 500
+	}
 	plural := t.plural()
 	heading := t.emptyHeading
 	if heading == "" {
@@ -227,11 +239,12 @@ func (t *Table) schema(state TableState, query ListQuery, records []*Record, tot
 			"total": total, "from": from, "to": to, "pageOptions": list(t.pageOptions),
 		},
 		"searchPlaceholder": placeholder,
-		"searchDebounce":    500,
+		"searchDebounce":    debounce,
 		"emptyState":        Map{"heading": heading, "description": nil, "icon": "inbox", "actions": nil},
 		"virtualize":        Map{"threshold": 50},
 	}
 	putBool(table, "searchable", searchable)
+	putBool(table, "searchOnBlur", t.searchOnBlur)
 	// The renderer reads its own state back: without `search` the box would empty itself.
 	putString(table, "search", state.Search)
 	if query.Sort != nil {

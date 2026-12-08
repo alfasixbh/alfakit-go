@@ -12,16 +12,17 @@ import (
 type TextInput struct {
 	fieldBase[*TextInput]
 
-	inputType  string
-	integer    bool
-	minLength  *int
-	maxLength  *int
-	minValue   *float64
-	maxValue   *float64
-	step       *float64
-	revealable bool
-	telRegex   string
-	trim       bool
+	inputType    string
+	integer      bool
+	minLength    *int
+	maxLength    *int
+	minValue     *float64
+	maxValue     *float64
+	step         *float64
+	revealable   bool
+	autocomplete string
+	telRegex     string
+	trim         bool
 }
 
 // NewTextInput returns a text input for a state path.
@@ -42,6 +43,9 @@ func (f *TextInput) Password() *TextInput { f.inputType = "password"; return f }
 
 // Revealable lets the user show a password.
 func (f *TextInput) Revealable() *TextInput { f.revealable = true; return f }
+
+// Autocomplete is the browser's autocomplete hint (`new-password`, `off`).
+func (f *TextInput) Autocomplete(value string) *TextInput { f.autocomplete = value; return f }
 
 // URL validates an http(s) URL.
 func (f *TextInput) URL() *TextInput { f.inputType = "url"; return f }
@@ -94,6 +98,7 @@ func (f *TextInput) ToSchema(c *SchemaContext) Map {
 		putValue(m, "step", number(f.step))
 	}
 	putBool(m, "revealable", f.revealable)
+	putString(m, "autocomplete", f.autocomplete)
 	return m
 }
 

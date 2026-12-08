@@ -84,6 +84,17 @@ await check('forged token', async () => {
   })
   if (status !== 400) throw new Error(String(status))
 })
+await check('relationship column', async () => {
+  await page.goto(`${base}/admin/posts?search=Ada+Admin`)
+  const authors = await page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.cells[1]?.innerText))
+  if (authors.length === 0 || !authors.every((text) => text.includes('Ada Admin'))) throw new Error(authors.join(','))
+})
+await check('second panel (read-only)', async () => {
+  await page.goto(`${base}/team/posts`)
+  await page.locator('tbody tr').first().waitFor()
+  if (await page.getByRole('button', { name: 'Delete' }).count()) throw new Error('delete offered')
+  if (await page.getByRole('link', { name: /New post/ }).count()) throw new Error('create offered')
+})
 await check('sign out', async () => {
   await page.goto(`${base}/admin/posts`)
   await page.getByRole('button', { name: /Ada Admin/ }).click()

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
 )
 
 // TokenLifetime is how long a page's context token is accepted. Older tokens are refused
@@ -28,7 +29,7 @@ type PageContext struct {
 
 // Seal encrypts the context with the application's key, stamping the issue time.
 func (c PageContext) Seal(ctx context.Context) (string, error) {
-	c.IssuedAt = time.Now().Unix()
+	c.IssuedAt = date.Now(ctx).Unix()
 	return crypt.Encrypt(ctx, c)
 }
 
@@ -57,7 +58,7 @@ func OpenToken(ctx context.Context, token, panel, user string) (PageContext, err
 	if c.Panel != panel || c.User != user {
 		return PageContext{}, &TokenError{Status: http.StatusForbidden}
 	}
-	if time.Since(time.Unix(c.IssuedAt, 0)) > TokenLifetime {
+	if date.Now(ctx).Sub(time.Unix(c.IssuedAt, 0)) > TokenLifetime {
 		return PageContext{}, &TokenError{Status: 419, Message: "This page has expired. Reload it and try again."}
 	}
 	return c, nil

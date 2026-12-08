@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"strings"
-	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 )
 
@@ -170,8 +170,9 @@ func (t *TableSource) List(ctx context.Context, query ListQuery) ([]*Record, err
 				q = q.OrderBySub(sub)
 			}
 		}
+		// Ties are broken by the key in the same direction, as the PHP package does.
 		if sort.Column != t.key {
-			q = q.OrderByDesc(t.column(t.key))
+			q = q.OrderByDirection(t.column(t.key), direction(sort.Descending))
 		}
 	} else {
 		q = q.OrderByDesc(t.column(t.key))
@@ -213,7 +214,7 @@ func (t *TableSource) Create(ctx context.Context, attributes map[string]any) (an
 		values[column] = value
 	}
 	if t.timestamps {
-		now := time.Now().UTC()
+		now := date.Now(ctx).UTC()
 		values["created_at"], values["updated_at"] = now, now
 	}
 	return db.Table(t.table).InsertGetID(ctx, values)
@@ -226,7 +227,7 @@ func (t *TableSource) Update(ctx context.Context, key any, attributes map[string
 		values[column] = value
 	}
 	if t.timestamps {
-		values["updated_at"] = time.Now().UTC()
+		values["updated_at"] = date.Now(ctx).UTC()
 	}
 	if len(values) == 0 {
 		return nil
@@ -239,7 +240,7 @@ func (t *TableSource) Update(ctx context.Context, key any, attributes map[string
 func (t *TableSource) Delete(ctx context.Context, key any) error {
 	q := db.Table(t.table).WhereEq(t.key, key)
 	if t.softDeletes {
-		_, err := q.Update(ctx, db.Values{"deleted_at": time.Now().UTC()})
+		_, err := q.Update(ctx, db.Values{"deleted_at": date.Now(ctx).UTC()})
 		return err
 	}
 	_, err := q.Delete(ctx)
