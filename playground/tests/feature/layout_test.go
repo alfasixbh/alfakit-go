@@ -45,7 +45,7 @@ func TestTheViewPage(t *testing.T) {
 	// Drafts have no infolist, so no view page.
 	client.Get(fmt.Sprintf("/admin/drafts/%d", id)).AssertNotFound()
 	// The read-only panel shows the page without Edit.
-	client.Get("/team"+path[len("/admin"):]).AssertOK().AssertPropMissing("page.headerActions")
+	client.Get("/team" + path[len("/admin"):]).AssertOK().AssertPropMissing("page.headerActions")
 }
 
 // TestTheWizardAndTabs creates a draft through the wizard (validating each step on the
