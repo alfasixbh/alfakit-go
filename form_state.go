@@ -3,6 +3,9 @@ package alfakit
 import (
 	"strconv"
 	"strings"
+	"time"
+
+	"go.laravel.com/date"
 )
 
 // StateUpdate is what an AfterStateUpdated callback works with: the field's new and old
@@ -135,4 +138,13 @@ func cloneState(value any) any {
 		return out
 	}
 	return value
+}
+
+// Now is the current time: the application's clock in a request (tests travel with it),
+// the system's outside one.
+func (s *Scope) Now() time.Time {
+	if s.Request != nil {
+		return date.Now(s.Request)
+	}
+	return time.Now()
 }

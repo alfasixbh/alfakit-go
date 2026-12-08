@@ -281,6 +281,9 @@ func (t *TableSource) Options(ctx context.Context, query OptionsQuery) ([]Option
 			return group.WhereRaw(conn.Dialect().Quote(title)+" like ? escape '!'", "%"+escapeLike(search)+"%")
 		})
 	}
+	if len(query.Keys) > 0 {
+		q = q.WhereIn(relation.OwnerKey, query.Keys)
+	}
 	if query.Limit > 0 {
 		q = q.Limit(query.Limit)
 	}

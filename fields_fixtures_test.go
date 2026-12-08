@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ import (
 // in fieldSkips with the reason.
 
 // fieldFixtures are the fixture files this test covers.
-var fieldFixtures = []string{"_Field", "TextInput", "Textarea"}
+var fieldFixtures = []string{"_Field", "TextInput", "Textarea", "Checkbox", "Toggle", "Hidden", "Radio", "CheckboxList", "ToggleButtons", "Select"}
 
 // fieldCase is how to build a case: its components for the scope (the first is compared;
 // the others are its siblings), and adjustments.
@@ -31,6 +32,10 @@ type fieldCase struct {
 	ignoreRules bool
 	// ignorePayload skips the payload state comparison.
 	ignorePayload bool
+	// record changes the fixture record's attributes (what PHP's `setup` changed).
+	record map[string]any
+	// options replaces the source's options of relationships (what PHP's `setup` created).
+	options map[string][]Option
 }
 
 // one is a case of a single component.
@@ -55,8 +60,11 @@ func fixtureRecord() *Record {
 }
 
 var fieldSkips = map[string]string{
-	"_Field/content_slots": "Icon and Html slot items are the layout area's components (text slots are covered by TestFieldSlots)",
-	"_Field/field_actions": "action schemas (icon, iconPosition) belong to the actions area",
+	"_Field/content_slots":                "Icon and Html slot items are the layout area's components (text slots are covered by TestFieldSlots)",
+	"_Field/field_actions":                "action schemas (icon, iconPosition) belong to the actions area",
+	"CheckboxList/relationship":           "BelongsToMany relationships are not in DataSource yet",
+	"Select/relationship_multiple":        "BelongsToMany relationships are not in DataSource yet",
+	"Select/create_and_edit_option_forms": "create/edit option modals need the actions area's modal forms",
 }
 
 var fieldCases = map[string]fieldCase{
@@ -132,6 +140,108 @@ var fieldCases = map[string]fieldCase{
 	}),
 }
 
+var booleanCases = map[string]fieldCase{
+	"Checkbox/bare":                 {build: single(NewCheckbox("is_published"))},
+	"Checkbox/inline_accepted":      {build: single(NewCheckbox("terms").Inline(true).Accepted().Required())},
+	"Checkbox/inline_false":         {build: single(NewCheckbox("terms").Inline(false))},
+	"Checkbox/fix_indistinct_state": {build: single(NewCheckbox("is_published").FixIndistinctState())},
+	"Checkbox/with_record": one(func(s *Scope) Component {
+		label := "Draft"
+		if truthy(s.Record.Get("is_published")) {
+			label = "Published"
+		}
+		return NewCheckbox("is_published").Label(label)
+	}),
+	"Toggle/bare": {build: single(NewToggle("is_published"))},
+	"Toggle/all_options": {build: single(NewToggle("is_published").Inline(false).OnIcon("heroicon-o-check").OffIcon("heroicon-o-x-mark").
+		OnColor("success").OffColor("danger").Declined())},
+	"Toggle/with_record": one(func(s *Scope) Component {
+		color := "gray"
+		if truthy(s.Record.Get("is_published")) {
+			color = "success"
+		}
+		return NewToggle("is_published").OnColor(color)
+	}),
+	"Hidden/bare":    {build: single(NewHidden("token"))},
+	"Hidden/default": {build: single(NewHidden("token").Default("abc"))},
+}
+
+var statusOptions = []Option{{"draft", "Draft"}, {"published", "Published"}, {"archived", "Archived"}}
+
+var choiceCases = map[string]fieldCase{
+	"Radio/bare": {build: single(NewRadio("status"))},
+	"Radio/options_with_descriptions_icons_colors": {build: single(NewRadio("status").Options(statusOptions...).
+		Descriptions(map[string]string{"draft": "Not visible"}).Icons(map[string]string{"draft": "heroicon-o-pencil"}).
+		Colors(map[string]string{"published": "success"}).DisableOptionWhen(func(v string) bool { return v == "archived" }).Inline())},
+	"Radio/boolean":        {build: single(NewRadio("is_published").Boolean())},
+	"Radio/boolean_labels": {build: single(NewRadio("is_published").BooleanLabels("Yes please", "No thanks"))},
+	"Radio/with_record":    {build: single(NewRadio("status").Options(statusOptions[:2]...))},
+
+	"CheckboxList/bare":    {build: single(NewCheckboxList("tags"))},
+	"CheckboxList/options": {build: single(NewCheckboxList("tags").Options(Option{"php", "PHP"}, Option{"rust", "Rust"}, Option{"go", "Go"}))},
+	"CheckboxList/all_options": {build: single(NewCheckboxList("tags").Options(Option{"php", "PHP"}, Option{"rust", "Rust"}, Option{"go", "<b>Go</b>"}).
+		Descriptions(map[string]string{"php": "Web", "rust": "Systems"}).DisableOptionWhen(func(v string) bool { return v == "go" }).
+		Searchable().NoSearchResultsMessage("Nothing").SearchPrompt("Search...").SearchDebounce(300).
+		BulkToggleable().Columns(2).GridDirection("row").AllowHTML())},
+	"CheckboxList/inline":       {build: single(NewCheckboxList("tags").Options(Option{"a", "A"}, Option{"b", "B"}).Inline())},
+	"CheckboxList/grid_columns": {build: single(NewCheckboxList("tags").Options(Option{"a", "A"}).Columns(3))},
+	"CheckboxList/custom_bulk_actions": {build: single(NewCheckboxList("tags").Options(Option{"a", "A"}, Option{"b", "B"}).BulkToggleable().
+		SelectAllLabel("Everything").DeselectAllLabel("Nothing"))},
+	"CheckboxList/enum_like_options_closure": one(func(s *Scope) Component {
+		return NewCheckboxList("tags").Options(Option{"x", "For " + s.Record.Text("title")})
+	}),
+	"CheckboxList/timezones_subset": {build: single(NewCheckboxList("tz").Timezones("Europe/London", "Asia/Bahrain"))},
+
+	"ToggleButtons/bare": {build: single(NewToggleButtons("status"))},
+	"ToggleButtons/all_options": {build: single(NewToggleButtons("status").Options(statusOptions...).
+		Colors(map[string]string{"draft": "gray", "published": "success"}).
+		Icons(map[string]string{"draft": "heroicon-o-pencil", "published": "heroicon-o-check"}).
+		Tooltips(map[string]string{"draft": "Not visible"}).DisableOptions("archived").Size("sm").FullWidth().HiddenButtonLabels())},
+	"ToggleButtons/grouped":             {build: single(NewToggleButtons("status").Options(Option{"a", "A"}, Option{"b", "B"}).Grouped())},
+	"ToggleButtons/inline_multiple":     {build: single(NewToggleButtons("tags_list").Options(Option{"a", "A"}, Option{"b", "B"}).Inline().Multiple())},
+	"ToggleButtons/boolean":             {build: single(NewToggleButtons("is_published").Boolean())},
+	"ToggleButtons/boolean_labels_grid": {build: single(NewToggleButtons("is_published").BooleanLabels("On", "Off").Columns(2).GridDirection("column"))},
+
+	"Select/bare":    {build: single(NewSelect("status"))},
+	"Select/options": {build: single(NewSelect("status").Options(statusOptions[:2]...))},
+	"Select/grouped_options": {build: single(NewSelect("status").OptionGroups(
+		OptionGroup{"Open", []Option{{"draft", "Draft"}, {"review", "In review"}}}, OptionGroup{"Closed", []Option{{"published", "Published"}}}))},
+	"Select/all_options": {build: single(NewSelect("status").Options(statusOptions...).Searchable().SelectablePlaceholder(false).Placeholder("Pick one").
+		SearchDebounce(500).NoSearchResultsMessage("No match").SearchPrompt("Type to search").LoadingMessage("Loading...").
+		NoOptionsMessage("Empty").SearchingMessage("Searching...").AllowHTML().WrapOptionLabels(false).Prefix("Status").
+		SuffixIcon("heroicon-o-flag").DisableOptions("archived").Descriptions(map[string]string{"draft": "Hidden"}).
+		Icons(map[string]string{"draft": "heroicon-o-pencil"}).Colors(map[string]string{"published": "success"}))},
+	"Select/multiple": {build: single(NewSelect("tags_list").Multiple().Options(Option{"php", "PHP"}, Option{"rust", "Rust"}).MinItems(1).MaxItems(2).Reorderable())},
+	"Select/native":   {build: single(NewSelect("status").Native().Options(Option{"a", "A"}))},
+	"Select/boolean":  {build: single(NewSelect("is_published").Boolean())},
+	"Select/relationship_preload": {
+		build:   single(NewSelect("category_id").Relationship("category", "name").Preload()),
+		record:  map[string]any{"category_id": int64(2)},
+		options: map[string][]Option{"category": {{int64(2), "News"}, {int64(1), "Tech"}}},
+	},
+	"Select/relationship_searchable_remote": {build: single(NewSelect("author_id").Relationship("author", "name").Searchable())},
+	"Select/relationship_searchable_preload": {build: single(NewSelect("category_id").Relationship("category", "name").Searchable().Preload().
+		OptionLabelFromRecordUsing(func(o Option) string { return strings.ToUpper(o.Label) }))},
+	"Select/multiple_searchable_labels": {build: single(NewSelect("tags_list").Multiple().Searchable().
+		SearchResultsUsing(func(string, *Scope) []Option { return nil }).
+		OptionLabelUsing(func(value any, _ *Scope) string { return strings.ToUpper(text(value)) }))},
+	"Select/get_search_results_using": {build: single(NewSelect("author_id").Searchable().
+		SearchResultsUsing(func(search string, _ *Scope) []Option { return []Option{{"1", "Result for " + search}} }).
+		OptionLabelUsing(func(value any, _ *Scope) string { return "User #" + text(value) }))},
+	"Select/options_closure_dependent_on_get": many(func(s *Scope) []Component {
+		options := []Option{{"b1", "B one"}}
+		if s.Get("kind") == "a" {
+			options = []Option{{"a1", "A one"}}
+		}
+		return []Component{NewSelect("sub").Options(options...), NewTextInput("kind").Live()}
+	}),
+	"Select/languages":                      {build: single(NewSelect("locale").Languages("en", "ar", "fr"))},
+	"Select/currencies":                     {build: single(NewSelect("currency").Currencies("USD", "EUR", "BHD"))},
+	"Select/options_limit_and_html_sibling": {build: single(NewSelect("status").Options(Option{"a", "A"}, Option{"b", "B"}, Option{"c", "C"}).OptionsLimit(2).Searchable())},
+	"Select/enum_options": {build: single(NewSelect("position").Options(Option{"start", "Start"}, Option{"center", "Center"}, Option{"end", "End"},
+		Option{"between", "Between"}, Option{"justify", "Justify"}))},
+}
+
 // single is a case of one component that does not depend on the scope.
 func single(component Component) func(*Scope) []Component {
 	return func(*Scope) []Component { return []Component{component} }
@@ -164,11 +274,15 @@ func readFixture(t *testing.T, name string) fixtureFile {
 // fieldScope is the scope and state of a fixture case's context.
 func fieldScope(c fixtureCase, fc fieldCase) (*Scope, *Form) {
 	context, _ := c["context"].(map[string]any)
-	scope := NewScope("admin", PanelUser{Key: int64(1)}).WithSource(fixtureSource{})
+	scope := NewScope("admin", PanelUser{Key: int64(1)}).WithSource(fixtureSource{options: fc.options})
 	operation, _ := context["operation"].(string)
 	scope = scope.WithOperation(Operation(operation))
 	if _, ok := context["record"]; ok {
-		scope = scope.WithRecord(fixtureRecord())
+		record := fixtureRecord()
+		for key, value := range fc.record {
+			record.Attributes[key] = value
+		}
+		scope = scope.WithRecord(record)
 	}
 	form := NewForm(fc.build(scope)...)
 	current := form.ServerState(scope)
@@ -234,7 +348,7 @@ func TestFieldFixtures(t *testing.T) {
 			name, _ := c["name"].(string)
 			id := file + "/" + name
 			t.Run(id, func(t *testing.T) {
-				fc, ok := fieldCases[id]
+				fc, ok := allFieldCases()[id]
 				if !ok {
 					if reason, skipped := fieldSkips[id]; skipped {
 						t.Skip(reason)
@@ -292,7 +406,7 @@ func TestFieldCasesExist(t *testing.T) {
 		}
 	}
 	var stale []string
-	for id := range fieldCases {
+	for id := range allFieldCases() {
 		if !known[id] {
 			stale = append(stale, id)
 		}
@@ -309,8 +423,36 @@ func TestFieldCasesExist(t *testing.T) {
 }
 
 // fixtureSource offers the fixtures' relationships as options.
-type fixtureSource struct{ DataSource }
+type fixtureSource struct {
+	DataSource
+	options map[string][]Option
+}
 
-func (fixtureSource) Options(_ context.Context, q OptionsQuery) ([]Option, error) {
-	return nil, nil
+func (f fixtureSource) Options(_ context.Context, q OptionsQuery) ([]Option, error) {
+	all, ok := f.options[q.Relation]
+	if !ok {
+		all = map[string][]Option{"category": {{int64(1), "News"}}, "author": {{int64(1), "Ada Lovelace"}}}[q.Relation]
+	}
+	var options []Option
+	for _, option := range all {
+		if len(q.Keys) > 0 && !slices.ContainsFunc(q.Keys, func(key any) bool { return keyString(key) == keyString(option.Value) }) {
+			continue
+		}
+		if q.Search != "" && !strings.Contains(strings.ToLower(option.Label), strings.ToLower(q.Search)) {
+			continue
+		}
+		options = append(options, option)
+	}
+	return options, nil
+}
+
+// allFieldCases are the cases of every group.
+func allFieldCases() map[string]fieldCase {
+	all := map[string]fieldCase{}
+	for _, group := range []map[string]fieldCase{fieldCases, booleanCases, choiceCases} {
+		for id, c := range group {
+			all[id] = c
+		}
+	}
+	return all
 }
