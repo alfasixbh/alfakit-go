@@ -21,7 +21,8 @@ func (p *Panel) resolve(r *web.Request, slug string) (*pageRequest, *web.Respons
 		return nil, web.Abort(http.StatusUnauthorized)
 	}
 	resource := p.FindResource(slug)
-	if resource == nil {
+	// Nested resources have no top-level pages: they are reached through their parent.
+	if resource == nil || isNested(resource) {
 		return nil, web.Abort(http.StatusNotFound)
 	}
 	scope := NewScope(p.id, user).WithSource(resource.Source())
@@ -44,7 +45,10 @@ func findRecord(r *web.Request, resource Resource, key any) (*Record, *web.Respo
 	return record, nil
 }
 
-func (p *Panel) dashboard(*web.Request) *web.Response {
+func (p *Panel) dashboard(r *web.Request) *web.Response {
+	if p.board != nil {
+		return p.showDashboard(r)
+	}
 	if len(p.resources) == 0 {
 		return web.Abort(http.StatusNotFound)
 	}
@@ -113,17 +117,21 @@ func (p *Panel) list(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	title := upperFirst(PluralModelLabelOf(resource))
+	content, props, err := listWidgets(r, scope, resource, block)
+	if err != nil {
+		return web.Fail(err)
+	}
 
-	return p.render(scope, Map{
+	return p.renderWith(scope, Map{
 		"class":         resource.Slug() + "/list",
 		"layout":        "app",
 		"title":         title,
 		"heading":       title,
 		"breadcrumbs":   []Map{{"label": title, "url": p.URL(resource.Slug())}, {"label": "List"}},
 		"headerActions": actions,
-		"content":       []Map{block},
+		"content":       content,
 		"token":         token,
-	})
+	}, props)
 }
 
 func (p *Panel) create(r *web.Request) *web.Response {
@@ -181,17 +189,21 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 	}
 	name := RecordTitle(resource, record)
 	title := "Edit " + name
+	content, props, err := relationManagersBlock(r, resource, scope, record, []Map{block})
+	if err != nil {
+		return web.Fail(err)
+	}
 
-	return p.render(scope, Map{
+	return p.renderWith(scope, Map{
 		"class":       resource.Slug() + "/edit",
 		"layout":      "app",
 		"title":       title,
 		"heading":     title,
 		"breadcrumbs": []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, {"label": name}, {"label": "Edit"}},
-		"content":     []Map{block},
+		"content":     content,
 		"token":       token,
 		"record":      record.Key,
-	})
+	}, props)
 }
 
 // formActions are a form page's submit and cancel buttons.
@@ -204,8 +216,18 @@ func formActions(name, label, cancelURL string) []Map {
 
 // render answers with the panel page, or with the first error met while building it.
 func (p *Panel) render(s *Scope, page Map) *web.Response {
+	return p.renderWith(s, page, nil)
+}
+
+// renderWith renders a page with more props: deferred (`alfakitLazy`) or optional
+// (`alfakitPoll`) ones.
+func (p *Panel) renderWith(s *Scope, page Map, extra inertia.Props) *web.Response {
 	if err := s.Err(); err != nil {
 		return web.Fail(err)
 	}
-	return inertia.Render(pageComponent, inertia.Props{"page": page})
+	props := inertia.Props{"page": page}
+	for name, prop := range extra {
+		props[name] = prop
+	}
+	return inertia.Render(pageComponent, props)
 }

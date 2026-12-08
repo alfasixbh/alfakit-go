@@ -28,6 +28,8 @@ type TableSource struct {
 	softDeletes bool
 	timestamps  bool
 	belongsTo   []BelongsTo
+	// relations are has-many and belongs-to-many relationships (related_source.go).
+	relations []Relation
 }
 
 // NewTableSource reads and writes a table with an `id` key and timestamps.

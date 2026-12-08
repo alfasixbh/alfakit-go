@@ -24,6 +24,7 @@ type Panel struct {
 	loginURL  string
 	errorPage string
 	resources []Resource
+	board     *Dashboard
 	user      func(r *web.Request) (PanelUser, bool)
 }
 
@@ -58,6 +59,19 @@ func (p *Panel) Brand(brand string) *Panel { p.brand = brand; return p }
 // Resource adds resources.
 func (p *Panel) Resource(resources ...Resource) *Panel {
 	p.resources = append(p.resources, resources...)
+	return p
+}
+
+// Dashboard is the page of widgets at the panel's root (`/admin`); without one the root
+// opens the first resource.
+func (p *Panel) Dashboard(dashboard *Dashboard) *Panel { p.board = dashboard; return p }
+
+// Widgets are the dashboard's widgets (on a default dashboard when none is set).
+func (p *Panel) Widgets(widgets ...Widget) *Panel {
+	if p.board == nil {
+		p.board = NewDashboard()
+	}
+	p.board.Widgets(widgets...)
 	return p
 }
 
@@ -114,7 +128,13 @@ func (p *Panel) shared(r *web.Request, user PanelUser) Map {
 		items []Map
 	}
 	var groups []*group
-	resources := slices.Clone(p.resources)
+	if p.board != nil {
+		url := p.URL("")
+		item := Map{"label": p.board.title, "icon": p.board.navigationIcon, "url": url, "active": path == url}
+		groups = append(groups, &group{items: []Map{item}})
+	}
+	// Nested resources are reached through their parent's records.
+	resources := slices.DeleteFunc(slices.Clone(p.resources), isNested)
 	slices.SortStableFunc(resources, func(a, b Resource) int { return navigationSort(a) - navigationSort(b) })
 	for _, resource := range resources {
 		url := p.URL(resource.Slug())

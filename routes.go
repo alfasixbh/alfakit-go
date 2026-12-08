@@ -33,6 +33,10 @@ func (p *Panel) Routes(route *routing.Router) {
 		route.Get(p.URL("{resource}"), p.list)
 		route.Get(p.URL("{resource}/create"), p.create)
 		route.Get(p.URL("{resource}/{record}/edit"), p.edit)
+		// Nested resources: `/posts/{post}/comments`, `…/create`, `…/{record}/edit`.
+		route.Get(p.URL("{resource}/{record}/{child}"), p.nestedList)
+		route.Get(p.URL("{resource}/{record}/{child}/create"), p.nestedCreate)
+		route.Get(p.URL("{resource}/{record}/{child}/{childRecord}/edit"), p.nestedEdit)
 	})
 }
 
