@@ -22,7 +22,8 @@ import (
 
 // fieldFixtures are the fixture files this test covers.
 var fieldFixtures = []string{"_Field", "TextInput", "Textarea", "Checkbox", "Toggle", "Hidden", "Radio", "CheckboxList", "ToggleButtons", "Select",
-	"DatePicker", "DateTimePicker", "TimePicker", "ColorPicker", "OneTimeCodeInput", "CodeEditor", "MoneyInput"}
+	"DatePicker", "DateTimePicker", "TimePicker", "ColorPicker", "OneTimeCodeInput", "CodeEditor", "MoneyInput",
+	"TagsInput", "KeyValue", "Slider", "IconPicker"}
 
 // fieldCase is how to build a case: its components for the scope (the first is compared;
 // the others are its siblings), and adjustments.
@@ -67,6 +68,7 @@ var fieldSkips = map[string]string{
 	"CheckboxList/relationship":           "BelongsToMany relationships are not in DataSource yet",
 	"Select/relationship_multiple":        "BelongsToMany relationships are not in DataSource yet",
 	"Select/create_and_edit_option_forms": "create/edit option modals need the actions area's modal forms",
+	"KeyValue/custom_item_actions":        "customised item actions are action schemas (actions area)",
 }
 
 var fieldCases = map[string]fieldCase{
@@ -294,15 +296,43 @@ var scalarCases = map[string]fieldCase{
 	}),
 }
 
+var collectionCases = map[string]fieldCase{
+	"TagsInput/bare": {build: single(NewTagsInput("tags_list"))},
+	"TagsInput/all_options": {build: single(NewTagsInput("tags_list").Suggestions("php", "rust", "go").SplitKeys("Tab", ",").Color("success").
+		Reorderable().TagPrefix("#").TagSuffix("!").Separator(",").Trim().NestedRecursiveRules(NewRule("min:2", rule.Min(2))))},
+	"TagsInput/with_record": one(func(s *Scope) Component {
+		return NewTagsInput("tags_list").Suggestions(s.Record.Text("slug"))
+	}),
+	"KeyValue/bare": {build: single(NewKeyValue("meta"))},
+	"KeyValue/all_options": {build: single(NewKeyValue("meta").KeyLabel("Name").ValueLabel("Content").KeyPlaceholder("key").
+		ValuePlaceholder("value").AddActionLabel("Add row").Addable(false).Deletable(false).Reorderable().EditableKeys(false).EditableValues(false))},
+	"KeyValue/with_record": {build: single(NewKeyValue("meta"))},
+
+	"Slider/bare": {build: single(NewSlider("rating"))},
+	"Slider/all_options": {build: single(NewSlider("rating").Range(0, 10).Step(0.5).DecimalPlaces(1).Tooltips().FillTrack().
+		Pips(PipsSteps).PipsDensity(5).RangePadding(1, 1).RTL(true).Behavior("tap", "drag").Vertical(true))},
+	"Slider/multiple_range": {build: single(NewSlider("price_range").Multiple().MinValue(0).MaxValue(100).MinDifference(10).MaxDifference(50).
+		Tooltips(true, false).FillTrack(false, true, false))},
+	"Slider/pips_values":        {build: single(NewSlider("r").Range(0, 100).Pips(PipsValues).PipsValues(0, 25, 50, 75, 100).PipsDensity(4))},
+	"Slider/pips_count_stepped": {build: single(NewSlider("r").Range(0, 100).Step(10).Pips(PipsCount).PipsCount(5).SteppedPips())},
+	"Slider/pips_positions_filter": {build: single(NewSlider("r").Range(0, 100).Pips(PipsPositions).PipsValues(0, 50, 100).
+		PipsFilter(func(value float64, _ int) int {
+			if value == 50 {
+				return 2
+			}
+			return 1
+		}))},
+	"Slider/non_linear": {build: single(NewSlider("r").Range(0, 1000).NonLinearPoint(50, 100, 0).Behavior("snap").RTL(false))},
+
+	"IconPicker/bare": {build: single(NewIconPicker("icon"))},
+	"IconPicker/all_options": {build: single(NewIconPicker("icon").Sets("heroicons").Searchable(false).GridColumns(6).PreviewSize("lg").
+		AllowCustomSVG().PerPage(48).AllowedIcons("heroicon-o-star", "heroicon-o-heart"))},
+	"IconPicker/with_selected_state": {build: single(NewIconPicker("icon"))},
+}
+
 // single is a case of one component that does not depend on the scope.
 func single(component Component) func(*Scope) []Component {
 	return func(*Scope) []Component { return []Component{component} }
-}
-
-// text is a value as text ("" for null).
-func text(value any) string {
-	t, _ := textOf(value)
-	return t
 }
 
 // fixtureFile is a field fixture file.
@@ -501,7 +531,7 @@ func (f fixtureSource) Options(_ context.Context, q OptionsQuery) ([]Option, err
 // allFieldCases are the cases of every group.
 func allFieldCases() map[string]fieldCase {
 	all := map[string]fieldCase{}
-	for _, group := range []map[string]fieldCase{fieldCases, booleanCases, choiceCases, scalarCases} {
+	for _, group := range []map[string]fieldCase{fieldCases, booleanCases, choiceCases, scalarCases, collectionCases} {
 		for id, c := range group {
 			all[id] = c
 		}
