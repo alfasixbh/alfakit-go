@@ -4,7 +4,7 @@ package admin
 import (
 	"go.laravel.com/web"
 
-	"app/alfakit"
+	alfakit "github.com/alfasixbh/alfakit-go"
 	"app/models"
 )
 
