@@ -84,7 +84,8 @@ func TestTheListPage(t *testing.T) {
 		AssertProp("page.content.0.type", "Table").
 		AssertProp("page.content.0.pagination.total", 12).
 		AssertProp("page.headerActions.0.url", "/admin/posts/create").
-		AssertProp("page.content.0.records.0.actions.1.name", "delete")
+		AssertProp("page.content.0.records.0.actions.0.name", "view").
+		AssertProp("page.content.0.records.0.actions.2.name", "delete")
 	if res.Prop[string]("page.token") == "" {
 		t.Fatal("no token")
 	}
@@ -156,12 +157,16 @@ func TestCreateEditAndDelete(t *testing.T) {
 		"data": map[string]any{"title": "  Fresh  ", "status": "review", "is_featured": true, "author_id": fmt.Sprint(user.ID), "body": ""},
 	}).AssertFound()
 	client.AssertDatabaseHas("posts", db.Values{"title": "Fresh", "status": "review", "is_featured": true, "author_id": user.ID, "body": nil})
-	edit := res.Header.Get("Location")
+	// A resource with a view page lands there after creating.
+	view := res.Header.Get("Location")
+	client.Get(view).AssertOK().
+		AssertProp("page.title", "Fresh").
+		AssertFlash("alfakitNotifications.0.title", "Created")
+	edit := view + "/edit"
 
 	page := client.Get(edit).AssertOK().
 		AssertProp("page.title", "Edit Fresh").
-		AssertProp("page.content.0.state.is_featured", true).
-		AssertFlash("alfakitNotifications.0.title", "Created")
+		AssertProp("page.content.0.state.is_featured", true)
 	save := page.Prop[string]("page.token")
 
 	visit(t, client.WithoutRedirects(), "/admin/_alfakit/actions", map[string]any{
@@ -234,8 +239,10 @@ func TestPanelsKeepTheirOwnRoutes(t *testing.T) {
 		AssertProp("alfakit.navigation.0.items.0.url", "/team/posts").
 		AssertProp("alfakit.endpoints.action", "/team/_alfakit/actions").
 		AssertProp("page.headerActions", []any{}).
-		AssertPropMissing("page.content.0.records.0.actions").
-		AssertPropMissing("page.content.0.records.0.url")
+		// Read-only: rows open the view page, and View is the only row action.
+		AssertProp("page.content.0.records.0.url", "/team/posts/12").
+		AssertProp("page.content.0.records.0.actions.0.name", "view").
+		AssertPropMissing("page.content.0.records.0.actions.1")
 	list := res.Prop[string]("page.token")
 
 	client.Get("/team/posts/create").AssertForbidden()

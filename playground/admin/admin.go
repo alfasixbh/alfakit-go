@@ -12,7 +12,7 @@ var Panel = alfakit.NewPanel[models.User]("admin").
 	Brand("AlfaKit Go").
 	LoginURL("/admin/login").
 	ErrorPage("Error").
-	Resource(Posts{})
+	Resource(Posts{}, Drafts{})
 
 // Team is a second panel at /team: the same posts, read-only, to show that panels keep
 // their own routes, tokens and navigation.

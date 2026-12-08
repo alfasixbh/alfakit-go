@@ -43,6 +43,34 @@ func (Posts) Table(s *alfakit.Scope) *alfakit.Table {
 	)
 }
 
+// Infolist is the view page (/admin/posts/{id}): the post's fields formatted for reading.
+func (Posts) Infolist(s *alfakit.Scope) *alfakit.Infolist {
+	return alfakit.NewInfolist(
+		alfakit.NewSection("Post",
+			alfakit.NewTextEntry("title").Weight("bold"),
+			alfakit.NewTextEntry("author.name").Label("Author").Placeholder("No author"),
+			alfakit.NewTextEntry("status").Badge().ColorUsing(statusColor),
+			alfakit.NewIconEntry("is_featured").Label("Featured").Boolean(),
+			alfakit.NewTextEntry("created_at").Label("Created").DateTime(),
+			alfakit.NewTextEntry("updated_at").Label("Updated").Since(),
+		).Icon("heroicon-o-document-text").Description("What readers see").Columns(3),
+		alfakit.NewSection("Body",
+			alfakit.NewTextEntry("body").HiddenLabel().Placeholder("Nothing written yet").Prose().ColumnSpanFull(),
+		).Collapsible(),
+	)
+}
+
+// statusColor is a post status's badge colour.
+func statusColor(item alfakit.EntryItem) string {
+	switch item.Text() {
+	case "published":
+		return "success"
+	case "review":
+		return "warning"
+	}
+	return "gray"
+}
+
 // ReadOnlyPosts lists the same posts without create, edit or delete.
 type ReadOnlyPosts struct{ Posts }
 
