@@ -3,6 +3,7 @@ package alfakit
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,7 +24,8 @@ import (
 // fieldFixtures are the fixture files this test covers.
 var fieldFixtures = []string{"_Field", "TextInput", "Textarea", "Checkbox", "Toggle", "Hidden", "Radio", "CheckboxList", "ToggleButtons", "Select",
 	"DatePicker", "DateTimePicker", "TimePicker", "ColorPicker", "OneTimeCodeInput", "CodeEditor", "MoneyInput",
-	"TagsInput", "KeyValue", "Slider", "IconPicker"}
+	"TagsInput", "KeyValue", "Slider", "IconPicker",
+	"Repeater", "Builder", "Block"}
 
 // fieldCase is how to build a case: its components for the scope (the first is compared;
 // the others are its siblings), and adjustments.
@@ -69,6 +71,12 @@ var fieldSkips = map[string]string{
 	"Select/relationship_multiple":        "BelongsToMany relationships are not in DataSource yet",
 	"Select/create_and_edit_option_forms": "create/edit option modals need the actions area's modal forms",
 	"KeyValue/custom_item_actions":        "customised item actions are action schemas (actions area)",
+	"Repeater/custom_item_actions":        "customised item actions are action schemas (actions area)",
+	"Repeater/customised_toggle_actions":  "customised item actions are action schemas (actions area)",
+	"Repeater/relationship":               "HasMany relationships are not in DataSource yet",
+	"Repeater/defer_loading_placeholder":  "deferLoading() needs the deferred schema endpoint (layout area)",
+	"Builder/customised_item_actions":     "customised item actions are action schemas (actions area)",
+	"Builder/defer_loading_placeholder":   "deferLoading() needs the deferred schema endpoint (layout area)",
 }
 
 var fieldCases = map[string]fieldCase{
@@ -330,6 +338,52 @@ var collectionCases = map[string]fieldCase{
 	"IconPicker/with_selected_state": {build: single(NewIconPicker("icon"))},
 }
 
+var listCases = map[string]fieldCase{
+	"Repeater/bare_no_items": {build: single(NewRepeater("items").Schema(NewTextInput("name")))},
+	"Repeater/default_items": {build: single(NewRepeater("items").Schema(NewTextInput("name").Required(), NewTextInput("qty").Numeric()).DefaultItems(2))},
+	"Repeater/with_state": {build: single(NewRepeater("items").Schema(NewTextInput("name")).ItemLabel(func(state map[string]any, _ int) string {
+		return text(state["name"])
+	}))},
+	"Repeater/all_options": {build: single(NewRepeater("items").Schema(NewTextInput("name")).Columns(2).AddActionLabel("Add line").
+		Addable(false).Deletable(false).Reorderable(false).Cloneable().Collapsible().Collapsed().MinItems(1).MaxItems(5).Grid(3).
+		ItemNumbers().AddActionAlignment("end").ReorderableWithButtons().ReorderableWithDragAndDrop(false))},
+	"Repeater/table_layout": {build: single(NewRepeater("items").Schema(NewTextInput("name").Required(), NewTextInput("qty")).
+		Table(NewTableColumn("Name").MarkAsRequired().Width("60%"), NewTableColumn("Qty").Alignment("end").HiddenHeaderLabel().WrapHeader()).Compact())},
+	"Repeater/simple":        {build: single(NewRepeater("emails").Simple(NewTextInput("email").Email()))},
+	"Repeater/virtualize":    {build: single(NewRepeater("items").Schema(NewTextInput("name")).VirtualizeThreshold(1).VirtualizeEstimateSize(80))},
+	"Repeater/defer_loading": {build: single(NewRepeater("items").Schema(NewTextInput("name")))},
+
+	"Builder/bare": {build: single(NewBuilder("content").Blocks(NewBlock("heading").Schema(NewTextInput("text"))))},
+	"Builder/with_items": {build: single(NewBuilder("content").Blocks(
+		NewBlock("heading").Label("Heading").Icon("heroicon-o-bars-3").Schema(NewTextInput("text").Required()),
+		NewBlock("paragraph").Schema(NewTextarea("body")).Columns(2).MaxItems(3)))},
+	"Builder/all_options": {build: single(NewBuilder("content").Blocks(NewBlock("heading").Schema(NewTextInput("text"))).
+		BlockNumbers(false).BlockIcons().BlockLabels(false).BlockActionsMenu().BlockPickerColumns(3).BlockPickerWidth("lg").
+		Searchable().BlockSearchDebounce(200).SearchPrompt("Find a block").NoSearchResultsMessage("None").
+		AddActionLabel("Add block").Collapsible().Cloneable().MinItems(1).MaxItems(10))},
+	"Builder/default_items_and_search": {build: single(NewBuilder("content").Blocks(NewBlock("heading").Schema(NewTextInput("text"))).
+		DefaultItems(1).Searchable().BlockSearchDebounce(400))},
+	"Builder/block_previews": {build: single(NewBuilder("content").Blocks(NewBlock("heading").Schema(NewTextInput("text")).
+		PreviewComponent("HeadingPreview")).BlockPreviews(true))},
+
+	"Block/bare": {build: single(NewBuilder("content").Blocks(NewBlock("heading")))},
+	"Block/all_options": {build: single(NewBuilder("content").Blocks(NewBlock("heading").
+		LabelUsing(func(state map[string]any, _ int) string {
+			if state == nil {
+				return "Heading"
+			}
+			return "Heading: " + text(state["text"])
+		}).Icon("heroicon-o-h1").Description("A section title").Group("Text").MaxItems(2).
+		Summary(func(state map[string]any, _ int) string { return text(state["text"]) }).Columns(2).
+		Schema(NewTextInput("text"), NewSelect("level").Options(Option{"h2", "H2"}, Option{"h3", "H3"}).Default("h2"))))},
+	"Block/preview_html": {build: single(NewBuilder("content").BlockPreviews(false).Blocks(NewBlock("heading").Schema(NewTextInput("text")).
+		Preview(func(state map[string]any, _ int) string {
+			return "<h2>" + html.EscapeString(text(state["text"])) + "</h2>"
+		})))},
+	"Block/preview_component": {build: single(NewBuilder("content").BlockPreviews(false).Blocks(NewBlock("quote").Schema(NewTextInput("text")).
+		PreviewComponent("QuotePreview")))},
+}
+
 // single is a case of one component that does not depend on the scope.
 func single(component Component) func(*Scope) []Component {
 	return func(*Scope) []Component { return []Component{component} }
@@ -531,7 +585,7 @@ func (f fixtureSource) Options(_ context.Context, q OptionsQuery) ([]Option, err
 // allFieldCases are the cases of every group.
 func allFieldCases() map[string]fieldCase {
 	all := map[string]fieldCase{}
-	for _, group := range []map[string]fieldCase{fieldCases, booleanCases, choiceCases, scalarCases, collectionCases} {
+	for _, group := range []map[string]fieldCase{fieldCases, booleanCases, choiceCases, scalarCases, collectionCases, listCases} {
 		for id, c := range group {
 			all[id] = c
 		}

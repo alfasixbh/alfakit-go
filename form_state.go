@@ -148,3 +148,6 @@ func (s *Scope) Now() time.Time {
 	}
 	return time.Now()
 }
+
+// Slug is text as a URL slug: "Hello World" → "hello-world" (Laravel's Str::slug).
+func Slug(text string) string { return slug(text) }

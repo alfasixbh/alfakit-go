@@ -196,6 +196,7 @@ type saver interface {
 // The error is a rule that could not run; invalid data gives Errors.
 func (f *Form) Validate(ctx context.Context, data map[string]any, s *Scope) (map[string]any, Errors, error) {
 	input := f.ClientState(cleanInput(data).(map[string]any), s)
+	s = s.WithState(input)
 	fields := f.Fields(s)
 	for _, field := range fields {
 		if n, ok := field.(normalizer); ok {

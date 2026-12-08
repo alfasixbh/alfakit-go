@@ -131,7 +131,44 @@ func Validate(ctx context.Context, data map[string]any, rules map[string]FieldRu
 		return nil, nil
 	}
 	sort.Strings(paths)
+	if data == nil {
+		data = map[string]any{}
+	}
 
+	// A path with rules of its own and rules below it (a list and its items) is checked in
+	// an earlier pass than its children: in one pass each path is a field of the generated
+	// struct, either a value or a struct of children.
+	var all Errors
+	for len(paths) > 0 {
+		var pass, rest []string
+		for _, path := range paths {
+			if hasDescendant(paths, path) {
+				rest = append(rest, path)
+			} else {
+				pass = append(pass, path)
+			}
+		}
+		failed, err := validatePass(ctx, data, rules, pass)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, failed...)
+		paths = rest
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Field < all[j].Field })
+	return all, nil
+}
+
+func hasDescendant(paths []string, path string) bool {
+	for _, other := range paths {
+		if strings.HasPrefix(other, path+".") {
+			return true
+		}
+	}
+	return false
+}
+
+func validatePass(ctx context.Context, data map[string]any, rules map[string]FieldRules, paths []string) (Errors, error) {
 	tree := buildTree(paths)
 	target := reflect.New(tree.structType())
 	tree.fill(target.Elem(), data)
@@ -145,16 +182,7 @@ func Validate(ctx context.Context, data map[string]any, rules map[string]FieldRu
 			label: forSentence(field.Label),
 		})
 	}
-
-	if data == nil {
-		data = map[string]any{}
-	}
-	failed, err := validation.Validator{}.Validate(ctx, validation.Input{Target: target.Interface(), Data: data, Fields: specs})
-	if err != nil {
-		return nil, err
-	}
-
-	return failed, nil
+	return validation.Validator{}.Validate(ctx, validation.Input{Target: target.Interface(), Data: data, Fields: specs})
 }
 
 // FirstMessages is each failed path's first message, as Inertia's forms show them.
