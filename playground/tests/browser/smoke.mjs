@@ -57,8 +57,10 @@ await check('create', async () => {
   await page.getByRole('option', { name: 'Review' }).click()
   await page.getByRole('switch').click()
   await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await page.waitForURL(/\/edit$/)
+  // Posts have a view page: a new post opens there.
+  await page.waitForURL(/\/admin\/posts\/\d+$/)
   await toast('Created')
+  await page.goto(`${page.url()}/edit`)
 })
 await check('edit', async () => {
   await page.getByRole('textbox', { name: 'Title' }).fill(`${title} edited`)
