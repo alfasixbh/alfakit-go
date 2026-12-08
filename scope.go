@@ -48,6 +48,8 @@ type Scope struct {
 	State map[string]any
 	// Request is the HTTP request, or nil outside one (tests).
 	Request *web.Request
+	// Formatting is the locale, currency and timezones values are shown in.
+	Formatting Formatting
 
 	shared *scopeShared
 }
@@ -62,7 +64,7 @@ type scopeShared struct {
 
 // NewScope returns the scope of a panel and user.
 func NewScope(panel string, user PanelUser) *Scope {
-	return &Scope{Panel: panel, User: user, State: map[string]any{}, shared: &scopeShared{}}
+	return &Scope{Panel: panel, User: user, State: map[string]any{}, Formatting: DefaultFormatting(), shared: &scopeShared{}}
 }
 
 // WithSource returns a copy of the scope whose relationship options come from source.
@@ -135,6 +137,14 @@ func (s *Scope) WithOperation(operation Operation) *Scope {
 func (s *Scope) WithRecord(record *Record) *Scope {
 	c := *s
 	c.Record = record
+	return &c
+}
+
+// WithFormatting returns a copy of the scope that shows values in another locale,
+// currency or timezone.
+func (s *Scope) WithFormatting(formatting Formatting) *Scope {
+	c := *s
+	c.Formatting = formatting
 	return &c
 }
 

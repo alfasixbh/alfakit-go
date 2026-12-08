@@ -9,7 +9,10 @@ which cases are skipped and why.
 
 | Folder | Source | Used by |
 | --- | --- | --- |
-| `forms/` | Rust repo commit `af6bbb1` | `forms_fixtures_test.go` |
+| `forms/` | Rust repo commit `af6bbb1` | `forms_fixtures_test.go`, `layout_fixtures_test.go` (layout classes, `_Component`) |
+| `infolists/` | Rust repo branch `port/layout` commit `44b13ba` (generated from a clean PHP tree) | `infolists_fixtures_test.go` |
+| `state/formatting.json` | Rust repo commit `49de081` | `formatting_fixtures_test.go` |
+| `pages/ViewRecord.json` | Rust repo branch `port/layout` commit `44b13ba` | `pages_fixtures_test.go` (view page) |
 | `tables/Table.json` | Rust repo commit `af6bbb1` | `tables_fixtures_test.go` |
 | `tables/TextColumn.json`, `tables/TableState.json` | Rust repo commit `280eac2` | `tables_fixtures_test.go` |
 | `actions/` | Rust repo commit `af6bbb1` | `actions_fixtures_test.go` |

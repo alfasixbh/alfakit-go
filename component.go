@@ -1,6 +1,9 @@
 package alfakit
 
-import "strconv"
+import (
+	"reflect"
+	"strconv"
+)
 
 // Component is a schema component: a field (it holds state) or a layout component (it
 // arranges other components). Every component describes itself in AlfaKit's schema
@@ -19,12 +22,92 @@ type Component interface {
 	Visible(s *Scope) bool
 }
 
-// SchemaContext is what a component is serialised for: the scope, and the key generated
-// from its place in the tree (`section-0`, `section-0.grid-1`). Fields use their state path
-// as their key instead.
+// SchemaContext is what a component is serialised for: the scope, the key generated from
+// its place in the tree (`section-0`, `section-0.grid-1`), and what it inherits from its
+// container (PHP's parent component): the parent's key and state path, `disabled()`,
+// `inlineLabel()` and the heading level of sections. Fields use their state path as their key.
 type SchemaContext struct {
 	Scope *Scope
-	Key   string
+	// Key is the key generated from the component's type (kebab-cased) and Index.
+	Key string
+	// ParentKey is the parent component's key ("" at the root of a schema).
+	ParentKey string
+	// StatePath is the absolute state path children nest under (`statePath()`,
+	// `relationship()`), "" for the root.
+	StatePath string
+	// Index is the component's position among its siblings of the same Go type.
+	Index int
+	// Disabled: the parent is disabled, so every child is.
+	Disabled bool
+	// InlineLabel: the parent shows its fields' labels inline.
+	InlineLabel bool
+	// SectionLevel is the heading level a section without its own gets here (0 means 2).
+	SectionLevel int
+	// Generated is a key the parent chose for a component without one (content slots:
+	// `section-0::footer.0`); it wins over the generated one.
+	Generated string
+}
+
+// GeneratedKey is the key PHP generates for a component of a kebab-cased class at this
+// position: `section-0`, or `tabs-0.tab-1` inside a parent (HasKey::generateKey).
+func (c *SchemaContext) GeneratedKey(kebab string) string {
+	if c.Generated != "" {
+		return c.Generated
+	}
+	key := kebab + "-" + strconv.Itoa(c.Index)
+	parent := c.ParentKey
+	if parent == "" {
+		parent = c.StatePath
+	}
+	if parent != "" {
+		return parent + "." + key
+	}
+	return key
+}
+
+// AbsolutePath is a state path relative to the container made absolute: `seo` → `meta.seo`.
+func (c *SchemaContext) AbsolutePath(path string) string {
+	if c.StatePath != "" {
+		return c.StatePath + "." + path
+	}
+	return path
+}
+
+// Child is the context of the children of a component with this key: its own state path
+// ("" to keep the container's), and whether it is disabled or shows labels inline.
+func (c *SchemaContext) Child(key, statePath string, disabled, inlineLabel bool) *SchemaContext {
+	if statePath == "" {
+		statePath = c.StatePath
+	}
+	return &SchemaContext{
+		Scope:        c.Scope,
+		ParentKey:    key,
+		StatePath:    statePath,
+		Disabled:     disabled || c.Disabled,
+		InlineLabel:  inlineLabel,
+		SectionLevel: c.SectionLevel,
+	}
+}
+
+// adopt applies what a field inherits from its container to its schema: the key and
+// state path nested under the container's state path, and `disabled` / `inlineLabel` from
+// the parent.
+func (c *SchemaContext) adopt(m Map, isField bool) {
+	if isField {
+		if path, ok := m["statePath"].(string); ok && c.StatePath != "" {
+			absolute := c.AbsolutePath(path)
+			if m["key"] == path {
+				m["key"] = absolute
+			}
+			m["statePath"] = absolute
+		}
+		if _, ok := m["inlineLabel"]; c.InlineLabel && !ok {
+			m["inlineLabel"] = true
+		}
+	}
+	if _, ok := m["disabled"]; c.Disabled && !ok {
+		m["disabled"] = true
+	}
 }
 
 // Field is a component that holds a value of the form state.
@@ -49,23 +132,32 @@ type Condition func(s *Scope) bool
 // components from their type and their position among siblings of the same type, prefixed
 // with the parent's key (PHP HasKey::generateKey).
 func Schemas(components []Component, s *Scope, parentKey string) []Map {
+	return SchemasIn(components, &SchemaContext{Scope: s, ParentKey: parentKey})
+}
+
+// SchemasIn serialises the visible components of a container (the context of its
+// children, see [SchemaContext.Child]). Siblings are numbered per Go type, hidden ones
+// included (as PHP does), so keys stay stable when one hides.
+func SchemasIn(components []Component, container *SchemaContext) []Map {
 	schemas := []Map{}
-	counts := map[string]int{}
+	counts := map[reflect.Type]int{}
 	for _, component := range components {
 		if component == nil {
 			continue
 		}
-		kind := kebab(component.ComponentType())
-		index := counts[kind]
-		counts[kind]++
-		if !component.Visible(s) {
+		class := reflect.TypeOf(component)
+		index := counts[class]
+		counts[class]++
+		if !component.Visible(container.Scope) {
 			continue
 		}
-		key := kind + "-" + strconv.Itoa(index)
-		if parentKey != "" {
-			key = parentKey + "." + key
-		}
-		schemas = append(schemas, component.ToSchema(&SchemaContext{Scope: s, Key: key}))
+		ctx := *container
+		ctx.Index, ctx.Generated = index, ""
+		ctx.Key = ctx.GeneratedKey(kebab(component.ComponentType()))
+		m := component.ToSchema(&ctx)
+		_, isField := component.(Field)
+		ctx.adopt(m, isField)
+		schemas = append(schemas, m)
 	}
 	return schemas
 }
