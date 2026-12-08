@@ -15,7 +15,7 @@ which cases are skipped and why.
 | `pages/ViewRecord.json` | Rust repo branch `port/layout` commit `44b13ba` | `pages_fixtures_test.go` (view page) |
 | `tables/Table.json` | Rust repo commit `af6bbb1` | `tables_fixtures_test.go` |
 | `tables/TextColumn.json`, `tables/TableState.json` | Rust repo commit `280eac2` | `tables_fixtures_test.go` |
-| `actions/` | Rust repo commit `af6bbb1` (`ViewAction.json`: commit `49de081`) | `actions_fixtures_test.go` |
+| `actions/` | Rust repo commit `af6bbb1` (`ViewAction.json`: commit `f5cc19e`) | `actions_fixtures_test.go` |
 | `pages/` | Rust repo commit `af6bbb1` | `pages_fixtures_test.go` |
 | `endpoints/` | Rust repo **working tree** on 2026-12-08 (not yet committed there) | `playground/tests/feature/fixtures_test.go` (token statuses, delete modal, create errors); the rest of `internal.actions.execute.json` and `auth.logout.json` are the reference for `panel_test.go` |
 
