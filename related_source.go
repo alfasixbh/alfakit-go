@@ -15,10 +15,10 @@ type RelationKind int
 
 // The relationships a [TableSource] can declare for relation managers and nested resources.
 const (
-	// HasMany: rows of the related table whose foreign key is the parent's key.
-	HasMany RelationKind = iota
-	// BelongsToMany: rows of the related table linked to the parent through a pivot table.
-	BelongsToMany
+	// RelationHasMany: rows of the related table whose foreign key is the parent's key.
+	RelationHasMany RelationKind = iota
+	// RelationBelongsToMany: rows of the related table linked to the parent through a pivot table.
+	RelationBelongsToMany
 )
 
 // Relation is a has-many or belongs-to-many relationship declared on a [TableSource].
@@ -41,7 +41,7 @@ type Relation struct {
 
 // HasMany declares a has-many relationship: `comments` → the `comments` table by `post_id`.
 func (t *TableSource) HasMany(name string, related *TableSource, foreignKey string) *TableSource {
-	t.relations = append(t.relations, Relation{Kind: HasMany, Name: name, Related: related, ForeignKey: foreignKey})
+	t.relations = append(t.relations, Relation{Kind: RelationHasMany, Name: name, Related: related, ForeignKey: foreignKey})
 	return t
 }
 
@@ -50,7 +50,7 @@ func (t *TableSource) HasMany(name string, related *TableSource, foreignKey stri
 // write.
 func (t *TableSource) BelongsToMany(name string, related *TableSource, pivotTable, foreignPivotKey, relatedPivotKey, titleColumn string, pivotColumns ...string) *TableSource {
 	t.relations = append(t.relations, Relation{
-		Kind: BelongsToMany, Name: name, Related: related, PivotTable: pivotTable,
+		Kind: RelationBelongsToMany, Name: name, Related: related, PivotTable: pivotTable,
 		ForeignPivotKey: foreignPivotKey, RelatedPivotKey: relatedPivotKey, TitleColumn: titleColumn,
 		PivotColumns: pivotColumns,
 	})
@@ -106,7 +106,7 @@ func notFound() error { return &web.Error{Status: http.StatusNotFound} }
 // scope is the condition that keeps a list to the parent's records.
 func (s *RelatedSource) scope() Constraint {
 	rel := s.relation
-	if rel.Kind == HasMany {
+	if rel.Kind == RelationHasMany {
 		return Equals(rel.ForeignKey, s.parent)
 	}
 	return CustomConstraint(func(q *db.Query) *db.Query {
@@ -150,7 +150,7 @@ func (s *RelatedSource) Find(ctx context.Context, key any, with []string) (*Reco
 // owns reports whether a related record belongs to the parent.
 func (s *RelatedSource) owns(ctx context.Context, record *Record) (bool, error) {
 	rel := s.relation
-	if rel.Kind == HasMany {
+	if rel.Kind == RelationHasMany {
 		return keyString(record.Attributes[rel.ForeignKey]) == keyString(s.parent), nil
 	}
 	return db.Table(rel.PivotTable).WhereEq(rel.ForeignPivotKey, s.parent).WhereEq(rel.RelatedPivotKey, record.Key).Exists(ctx)
@@ -160,7 +160,7 @@ func (s *RelatedSource) owns(ctx context.Context, record *Record) (bool, error) 
 // `pivot`).
 func (s *RelatedSource) loadPivot(ctx context.Context, records []*Record) error {
 	rel := s.relation
-	if rel.Kind != BelongsToMany || len(rel.PivotColumns) == 0 || len(records) == 0 {
+	if rel.Kind != RelationBelongsToMany || len(rel.PivotColumns) == 0 || len(records) == 0 {
 		return nil
 	}
 	keys := make([]any, 0, len(records))
@@ -198,8 +198,8 @@ func (s *RelatedSource) split(attributes map[string]any) (own, pivot map[string]
 	own, pivot = map[string]any{}, map[string]any{}
 	for column, value := range attributes {
 		switch {
-		case s.relation.Kind == HasMany && column == s.relation.ForeignKey:
-		case s.relation.Kind == BelongsToMany && slices.Contains(s.relation.PivotColumns, column):
+		case s.relation.Kind == RelationHasMany && column == s.relation.ForeignKey:
+		case s.relation.Kind == RelationBelongsToMany && slices.Contains(s.relation.PivotColumns, column):
 			pivot[column] = value
 		default:
 			own[column] = value
@@ -212,7 +212,7 @@ func (s *RelatedSource) split(attributes map[string]any) (own, pivot map[string]
 // link made) and returns its key.
 func (s *RelatedSource) Create(ctx context.Context, attributes map[string]any) (any, error) {
 	own, pivot := s.split(attributes)
-	if s.relation.Kind == HasMany {
+	if s.relation.Kind == RelationHasMany {
 		own[s.relation.ForeignKey] = s.parent
 		return s.relation.Related.Create(ctx, own)
 	}
@@ -234,7 +234,7 @@ func (s *RelatedSource) Update(ctx context.Context, key any, attributes map[stri
 			return err
 		}
 	}
-	if s.relation.Kind == BelongsToMany && len(pivot) > 0 {
+	if s.relation.Kind == RelationBelongsToMany && len(pivot) > 0 {
 		values := db.Values{}
 		for column, value := range pivot {
 			values[column] = value
@@ -251,7 +251,7 @@ func (s *RelatedSource) Delete(ctx context.Context, key any) error {
 	if err := s.mustOwn(ctx, key); err != nil {
 		return err
 	}
-	if s.relation.Kind == BelongsToMany {
+	if s.relation.Kind == RelationBelongsToMany {
 		if err := s.Detach(ctx, key); err != nil {
 			return err
 		}
@@ -273,7 +273,7 @@ func (s *RelatedSource) mustOwn(ctx context.Context, key any) error {
 // Attach links an existing record that is not attached yet to the parent.
 func (s *RelatedSource) Attach(ctx context.Context, key any, pivot map[string]any) error {
 	rel := s.relation
-	if rel.Kind != BelongsToMany {
+	if rel.Kind != RelationBelongsToMany {
 		return ErrNotSupported
 	}
 	record, err := rel.Related.Find(ctx, key, nil)
@@ -299,7 +299,7 @@ func (s *RelatedSource) Attach(ctx context.Context, key any, pivot map[string]an
 // Detach unlinks a record from the parent.
 func (s *RelatedSource) Detach(ctx context.Context, key any) error {
 	rel := s.relation
-	if rel.Kind != BelongsToMany {
+	if rel.Kind != RelationBelongsToMany {
 		return ErrNotSupported
 	}
 	_, err := db.Table(rel.PivotTable).WhereEq(rel.ForeignPivotKey, s.parent).WhereEq(rel.RelatedPivotKey, key).Delete(ctx)
@@ -310,7 +310,7 @@ func (s *RelatedSource) Detach(ctx context.Context, key any) error {
 // for all).
 func (s *RelatedSource) Attachable(ctx context.Context, search string, limit int) ([]Option, error) {
 	rel := s.relation
-	if rel.Kind != BelongsToMany {
+	if rel.Kind != RelationBelongsToMany {
 		return []Option{}, nil
 	}
 	related := rel.Related

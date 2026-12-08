@@ -1,8 +1,12 @@
 package feature_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -393,4 +397,63 @@ func TestDashboardFiltersInTheURL(t *testing.T) {
 	// Another site's referer is not followed.
 	visit(t, client.WithoutRedirects().WithHeader("Referer", "https://elsewhere.test/reports"), "/reports/_alfakit/actions", map[string]any{"token": board, "action": "resetFilters"}).
 		AssertRedirect("/reports")
+}
+
+// TestNestedPagesMatchPHP compares the nested pages' titles, breadcrumbs and header action
+// with the PHP package's fixture (pages/NestedResource.json). The fixture's post is "Hello
+// world" and its comment "Nice post"; the playground's are "Post 1" and "First!". PHP's
+// parent breadcrumb opens the view page, which is not ported: here it opens the edit page.
+func TestNestedPagesMatchPHP(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "fixtures", "pages", "NestedResource.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Cases []struct {
+			Request struct {
+				URL string `json:"url"`
+			} `json:"request"`
+			Response struct {
+				Status int `json:"status"`
+				Body   any `json:"body"`
+			} `json:"response"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	local := func(v any) any {
+		encoded, _ := json.Marshal(v)
+		text := strings.ReplaceAll(string(encoded), `http://localhost`, ``)
+		text = strings.NewReplacer(`"Hello world"`, `"Post 1"`, `"Nice post"`, `"First!"`,
+			`"Edit Nice post"`, `"Edit First!"`, `"/admin/posts/1"`, `"/admin/posts/1/edit"`).Replace(text)
+		var out any
+		_ = json.Unmarshal([]byte(text), &out)
+		return out
+	}
+	client, _ := panel(t)
+	withCommentsAndTags(t, client)
+	if len(fixture.Cases) != 4 {
+		t.Fatalf("the fixture has %d cases", len(fixture.Cases))
+	}
+	for _, c := range fixture.Cases {
+		path := strings.TrimPrefix(c.Request.URL, "http://localhost")
+		if c.Response.Status == 404 {
+			// Comment 2 of the fixture is on post 1; here comment 3 is the other post's.
+			client.Get("/admin/posts/1/comments/3/edit").AssertNotFound()
+			continue
+		}
+		page := c.Response.Body.(map[string]any)["props"].(map[string]any)["page"].(map[string]any)
+		res := client.Get(path).AssertOK()
+		for _, key := range []string{"title", "heading", "breadcrumbs", "headerActions"} {
+			if _, ok := page[key]; !ok {
+				res.AssertPropMissing("page." + key)
+				continue
+			}
+			want, got := local(page[key]), local(res.Prop[any]("page."+key))
+			if fmt.Sprint(want) != fmt.Sprint(got) {
+				t.Errorf("%s %s:\n got %v\nwant %v", path, key, got, want)
+			}
+		}
+	}
 }

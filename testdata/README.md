@@ -15,7 +15,7 @@ which cases are skipped and why.
 | `actions/` | Rust repo commit `af6bbb1` | `actions_fixtures_test.go` |
 | `pages/` | Rust repo commit `af6bbb1` | `pages_fixtures_test.go` |
 | `widgets/` | Rust repo commit `af6bbb1` | `widgets_fixtures_test.go` (cases skipped are listed there) |
-| `pages/RelationManager.json`, `pages/NestedResource.json` | Rust repo commit `f5cc19e` | reference for `playground/tests/feature/widgets_test.go` (relation manager blocks, lazy schemas, nested pages and their 404s) |
+| `pages/RelationManager.json`, `pages/NestedResource.json` | Rust repo commit `f5cc19e` | `relations_fixtures_test.go` (the comments manager, lazy and loaded) and `playground/tests/feature/widgets_test.go` `TestNestedPagesMatchPHP` (titles, breadcrumbs, header actions, the 404) |
 | `endpoints/` | Rust repo **working tree** on 2026-12-08 (not yet committed there) | `playground/tests/feature/fixtures_test.go` (token statuses, delete modal, create errors); the rest of `internal.actions.execute.json` and `auth.logout.json` are the reference for `panel_test.go` |
 
 Tests compare parsed JSON (key order and number types do not matter). When a fixture and

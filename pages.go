@@ -49,10 +49,12 @@ func (p *Panel) dashboard(r *web.Request) *web.Response {
 	if p.board != nil {
 		return p.showDashboard(r)
 	}
-	if len(p.resources) == 0 {
-		return web.Abort(http.StatusNotFound)
+	for _, resource := range p.resources {
+		if !isNested(resource) {
+			return web.Redirect(p.URL(resource.Slug()))
+		}
 	}
-	return web.Redirect(p.URL(p.resources[0].Slug()))
+	return web.Abort(http.StatusNotFound)
 }
 
 func (p *Panel) editURL(resource Resource, record *Record) string {
