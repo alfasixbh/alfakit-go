@@ -645,6 +645,9 @@ type Visit struct {
 	AppName string
 	// Debug is APP_DEBUG: error toasts are off while debugging.
 	Debug bool
+	// Translator translates the visit's strings (default: into Locale's language). PHP
+	// renders a language it has no strings for in English: so do the fixtures' languages.
+	Translator *Translator
 	// Request is the HTTP request, or nil in tests.
 	Request *web.Request
 }
@@ -659,7 +662,11 @@ func (p *Panel) Scope(v Visit) *Scope {
 	if locale == "" {
 		locale = FallbackLocale
 	}
-	scope := NewScope(p.id, user).WithTranslator(NewTranslator(locale))
+	translator := NewTranslator(locale)
+	if v.Translator != nil {
+		translator = *v.Translator
+	}
+	scope := NewScope(p.id, user).WithTranslator(translator)
 	scope.Request = v.Request
 	return scope
 }
