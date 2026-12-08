@@ -42,26 +42,6 @@ var skippedLayoutCases = map[string]string{
 	"_Component/field_hidden_label": "a field's hidden label: forms port",
 }
 
-// pendingFormat are cases that only fail because the formatting, HTML sanitiser and icon
-// map are still placeholders (port/layout-format); remove once they are merged.
-var pendingFormat = map[string]bool{
-	"Section/all_options":         true,
-	"Tab/all_options":             true,
-	"Wizard/all_options":          true,
-	"Step/all_options":            true,
-	"Callout/all_options":         true,
-	"Callout/status_string":       true,
-	"Callout/statuses":            true,
-	"Text/all_options":            true,
-	"Html/bare":                   true,
-	"Html/htmlable_sanitize_true": true,
-	"Html/sanitized_by_default":   true,
-	"EmptyState/all_options":      true,
-	"EmptyState/bare":             true,
-	"Icon/all_options":            true,
-	"Icon/bare":                   true,
-}
-
 func title(s *Scope) string { return s.Record.Text("title") }
 
 func twoTabs(second string) []*Tab {
@@ -348,9 +328,6 @@ func TestLayoutFixtures(t *testing.T) {
 				continue
 			}
 			t.Run(id, func(t *testing.T) {
-				if pendingFormat[id] {
-					t.Skip("waits for the formatting, HTML and icon port")
-				}
 				checkSchemaCase(t, cases[name], build)
 			})
 		}

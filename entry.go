@@ -537,9 +537,9 @@ func serializeSlot(items []any, name, ownerKey string, container *SchemaContext,
 			}
 			continue
 		case string:
-			item = slotTextComponent(v)
+			item = NewText(v)
 		case HTMLString:
-			item = slotHTMLComponent(v)
+			item = NewHtml(v)
 		}
 		component, ok := item.(Component)
 		if !ok || component == nil || !component.Visible(s) {
