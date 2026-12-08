@@ -3,6 +3,7 @@ package alfakit
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 
 	"go.laravel.com/date"
@@ -19,15 +20,27 @@ type BelongsTo struct {
 	TitleColumn string
 }
 
+// Cast is how a column's stored value is read (Eloquent's `$casts`).
+type Cast int
+
+// The casts of a TableSource's columns.
+const (
+	// CastBoolean reads 0/1 (SQLite, MySQL) as false/true.
+	CastBoolean Cast = iota + 1
+	// CastJSON decodes JSON text into maps and lists (`meta`, `tags`).
+	CastJSON
+)
+
 // TableSource is a database table as a [DataSource], through Laravel Go's query builder on
-// the request's connection. Only column names the resource declares (its columns and
-// fields) reach SQL; request text is only ever a bound value.
+// the request's connection. Only column names the resource declares (its columns, filters,
+// groups and fields) reach SQL; request text is only ever a bound value.
 type TableSource struct {
 	table       string
 	key         string
 	softDeletes bool
 	timestamps  bool
 	belongsTo   []BelongsTo
+	casts       map[string]Cast
 }
 
 // NewTableSource reads and writes a table with an `id` key and timestamps.
@@ -47,6 +60,15 @@ func (t *TableSource) WithoutTimestamps() *TableSource { t.timestamps = false; r
 // BelongsTo declares a relationship: `author` → `users` by `author_id`, named by `name`.
 func (t *TableSource) BelongsTo(name, table, foreignKey, titleColumn string) *TableSource {
 	t.belongsTo = append(t.belongsTo, BelongsTo{Name: name, Table: table, ForeignKey: foreignKey, OwnerKey: "id", TitleColumn: titleColumn})
+	return t
+}
+
+// Cast reads a column as another type: `Cast("is_published", alfakit.CastBoolean)`.
+func (t *TableSource) Cast(column string, cast Cast) *TableSource {
+	if t.casts == nil {
+		t.casts = map[string]Cast{}
+	}
+	t.casts[column] = cast
 	return t
 }
 
@@ -85,32 +107,140 @@ func (t *TableSource) base(trashed Trashed) *db.Query {
 func (t *TableSource) filtered(query ListQuery) *db.Query {
 	q := t.base(query.Trashed)
 	for _, constraint := range query.Constraints {
-		switch constraint.Kind {
+		q = t.apply(q, t.table, constraint, true)
+	}
+	return q
+}
+
+// nothing is a condition no row meets.
+func nothing(q *db.Query) *db.Query { return q.WhereRaw("0 = 1") }
+
+// apply adds a constraint on a table's columns. Relationship paths and Has are followed
+// only on the source's own table (follow).
+func (t *TableSource) apply(q *db.Query, table string, c Constraint, follow bool) *db.Query {
+	qualify := func(name string) string {
+		if strings.Contains(name, ".") {
+			return name
+		}
+		return table + "." + name
+	}
+	if follow {
+		if relation, inner, ok := t.throughRelation(c); ok {
+			return q.WhereExists(t.related(relation, inner))
+		}
+	}
+	switch c.Kind {
+	case ConstraintEquals:
+		return q.WhereEq(qualify(c.Column), c.Value)
+	case ConstraintIn:
+		if len(c.Values) == 0 {
+			return nothing(q)
+		}
+		return q.WhereIn(qualify(c.Column), c.Values)
+	case ConstraintNull:
+		return q.WhereNull(qualify(c.Column))
+	case ConstraintNotNull:
+		return q.WhereNotNull(qualify(c.Column))
+	case ConstraintCompare:
+		switch c.Operator {
+		case "=", "!=", "<>", "<", "<=", ">", ">=":
+			return q.Where(qualify(c.Column), c.Operator, c.Value)
+		}
+		return nothing(q)
+	case ConstraintSearch:
+		return t.search(q, table, c.Columns, c.Term, follow)
+	case ConstraintAll:
+		return q.WhereGroup(func(group *db.Query) *db.Query {
+			for _, inner := range c.Inner {
+				group = t.apply(group, table, inner, follow)
+			}
+			return group
+		})
+	case ConstraintAny:
+		if len(c.Inner) == 0 {
+			return nothing(q)
+		}
+		return q.WhereGroup(func(group *db.Query) *db.Query {
+			for _, inner := range c.Inner {
+				group = group.OrWhereGroup(func(one *db.Query) *db.Query { return t.apply(one, table, inner, follow) })
+			}
+			return group
+		})
+	case ConstraintNot:
+		if len(c.Inner) != 1 {
+			return q
+		}
+		inner := c.Inner[0]
+		if follow {
+			if relation, through, ok := t.throughRelation(inner); ok {
+				return q.WhereNotExists(t.related(relation, through))
+			}
+		}
+		switch inner.Kind {
 		case ConstraintEquals:
-			q = q.WhereEq(t.column(constraint.Column), constraint.Value)
+			return q.WhereNe(qualify(inner.Column), inner.Value)
 		case ConstraintIn:
-			q = q.WhereIn(t.column(constraint.Column), constraint.Values)
+			return q.WhereNotIn(qualify(inner.Column), inner.Values)
 		case ConstraintNull:
-			q = q.WhereNull(t.column(constraint.Column))
+			return q.WhereNotNull(qualify(inner.Column))
 		case ConstraintNotNull:
-			q = q.WhereNotNull(t.column(constraint.Column))
-		case ConstraintCustom:
-			if constraint.Query != nil {
-				q = constraint.Query(q)
+			return q.WhereNull(qualify(inner.Column))
+		case ConstraintHas:
+			if relation := t.relation(inner.Relation); follow && relation != nil {
+				return q.WhereNotExists(t.related(relation, inner.Inner))
 			}
-		case ConstraintSearch:
-			// Every word must be in one of the columns (PHP splitSearchTerms).
-			for term := range strings.FieldsSeq(constraint.Term) {
-				q = t.search(q, constraint.Columns, term)
-			}
+		}
+		return q
+	case ConstraintHas:
+		relation := t.relation(c.Relation)
+		if !follow || relation == nil {
+			// An unknown relationship matches nothing rather than everything.
+			return nothing(q)
+		}
+		return q.WhereExists(t.related(relation, c.Inner))
+	case ConstraintKeys:
+		if len(c.Values) == 0 {
+			return nothing(q)
+		}
+		return q.WhereIn(table+"."+t.key, c.Values)
+	case ConstraintCustom:
+		if c.Query != nil {
+			return c.Query(q)
 		}
 	}
 	return q
 }
 
-// search adds `(col like ? or … or exists (related like ?))` for one word, with LIKE's
+// throughRelation splits a constraint on `author.name` into the relationship and the
+// constraint on its own column.
+func (t *TableSource) throughRelation(c Constraint) (*BelongsTo, []Constraint, bool) {
+	switch c.Kind {
+	case ConstraintEquals, ConstraintIn, ConstraintNull, ConstraintNotNull, ConstraintCompare:
+	default:
+		return nil, nil, false
+	}
+	name, attribute, nested := strings.Cut(c.Column, ".")
+	relation := t.relation(name)
+	if !nested || relation == nil {
+		return nil, nil, false
+	}
+	inner := c
+	inner.Column = attribute
+	return relation, []Constraint{inner}, true
+}
+
+// related is `select * from users where users.id = posts.author_id and …`.
+func (t *TableSource) related(relation *BelongsTo, constraints []Constraint) *db.Query {
+	q := db.Table(relation.Table).WhereColumn(relation.Table+"."+relation.OwnerKey, "=", t.column(relation.ForeignKey))
+	for _, constraint := range constraints {
+		q = t.apply(q, relation.Table, constraint, false)
+	}
+	return q
+}
+
+// search adds `(col like ? or … or exists (related like ?))` for a term, with LIKE's
 // wildcards escaped by `!` as the PHP package does.
-func (t *TableSource) search(q *db.Query, columns []string, term string) *db.Query {
+func (t *TableSource) search(q *db.Query, table string, columns []string, term string, follow bool) *db.Query {
 	pattern := "%" + escapeLike(term) + "%"
 	return q.WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
 		dialect := conn.Dialect()
@@ -118,16 +248,19 @@ func (t *TableSource) search(q *db.Query, columns []string, term string) *db.Que
 			if dialect == db.MySQL || dialect == db.MariaDB {
 				return "lower(" + dialect.Quote(column) + ") like lower(?) escape '!'"
 			}
+			if dialect == db.Postgres {
+				return "cast(" + dialect.Quote(column) + " as text) ilike ? escape '!'"
+			}
 			return dialect.Quote(column) + " like ? escape '!'"
 		}
 		for _, column := range columns {
 			name, attribute, nested := strings.Cut(column, ".")
 			if !nested {
-				group = group.OrWhereRaw(like(t.column(column)), pattern)
+				group = group.OrWhereRaw(like(table+"."+column), pattern)
 				continue
 			}
 			relation := t.relation(name)
-			if relation == nil {
+			if !follow || relation == nil {
 				continue
 			}
 			related := db.Table(relation.Table).
@@ -148,20 +281,24 @@ func (t *TableSource) Count(ctx context.Context, query ListQuery) (int, error) {
 	return t.filtered(query).Count(ctx)
 }
 
-// List is a page of records, sorted by the requested column (a related column through a
-// sub-select) and then by key, newest first.
-func (t *TableSource) List(ctx context.Context, query ListQuery) ([]*Record, error) {
-	perPage := max(query.PerPage, 1)
-	page := max(query.Page, 1)
-	q := t.filtered(query).Select(t.table + ".*")
+// ordered adds the query's orders: group, sort, then-by, and the key that breaks ties
+// (newest first alone, else in the last order's direction), as the PHP package does.
+func (t *TableSource) ordered(q *db.Query, query ListQuery) *db.Query {
+	var orders []Sort
+	if query.GroupOrder != nil {
+		orders = append(orders, *query.GroupOrder)
+	}
+	if query.Sort != nil {
+		orders = append(orders, *query.Sort)
+	}
+	orders = append(orders, query.ThenBy...)
 
-	if sort := query.Sort; sort != nil {
+	keyOrdered := false
+	for _, sort := range orders {
 		name, attribute, nested := strings.Cut(sort.Column, ".")
+		relation := t.relation(name)
 		switch {
-		case !nested:
-			q = q.OrderByDirection(t.column(sort.Column), direction(sort.Descending))
-		case t.relation(name) != nil:
-			relation := t.relation(name)
+		case nested && relation != nil:
 			sub := db.Table(relation.Table).Select(relation.Table+"."+attribute).
 				WhereColumn(relation.Table+"."+relation.OwnerKey, "=", t.column(relation.ForeignKey)).Limit(1)
 			if sort.Descending {
@@ -169,16 +306,28 @@ func (t *TableSource) List(ctx context.Context, query ListQuery) ([]*Record, err
 			} else {
 				q = q.OrderBySub(sub)
 			}
+		case nested:
+			continue
+		default:
+			q = q.OrderByDirection(t.column(sort.Column), direction(sort.Descending))
+			keyOrdered = keyOrdered || sort.Column == t.key
 		}
-		// Ties are broken by the key in the same direction, as the PHP package does.
-		if sort.Column != t.key {
-			q = q.OrderByDirection(t.column(t.key), direction(sort.Descending))
-		}
-	} else {
-		q = q.OrderByDesc(t.column(t.key))
 	}
+	if query.NoKeyTiebreak || keyOrdered {
+		return q
+	}
+	descending := len(orders) == 0 || orders[len(orders)-1].Descending
+	return q.OrderByDirection(t.column(t.key), direction(descending))
+}
 
-	records, err := t.records(ctx, q.Limit(perPage).Offset((page-1)*perPage))
+// List is a page of records (every record when PerPage is 0), in the query's order.
+func (t *TableSource) List(ctx context.Context, query ListQuery) ([]*Record, error) {
+	q := t.ordered(t.filtered(query).Select(t.table+".*"), query)
+	if query.PerPage > 0 {
+		page := max(query.Page, 1)
+		q = q.Limit(query.PerPage).Offset((page - 1) * query.PerPage)
+	}
+	records, err := t.records(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -193,6 +342,32 @@ func direction(descending bool) db.Direction {
 		return db.Desc
 	}
 	return db.Asc
+}
+
+// Aggregate computes a summary of a column over the matching records, per value of groupBy
+// when it is not "".
+func (t *TableSource) Aggregate(ctx context.Context, query ListQuery, function Aggregate, column, groupBy string) ([]AggregateRow, error) {
+	dialect := db.From(ctx).Dialect()
+	target := "count(*)"
+	switch function {
+	case AggregateSum, AggregateAverage, AggregateMin, AggregateMax:
+		target = string(function) + "(" + dialect.Quote(t.column(column)) + ")"
+	}
+	q := t.filtered(query)
+	if groupBy != "" {
+		q = q.SelectRaw(dialect.Quote(t.column(groupBy)) + " as alfakit_group, " + target + " as aggregate").GroupBy(t.column(groupBy))
+	} else {
+		q = q.SelectRaw(target + " as aggregate")
+	}
+	rows, err := rowsOf(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	found := make([]AggregateRow, 0, len(rows))
+	for _, row := range rows {
+		found = append(found, AggregateRow{Group: t.cast(groupBy, row["alfakit_group"]), Value: row["aggregate"]})
+	}
+	return found, nil
 }
 
 // Find is a record by key (trashed included), or nil.
@@ -211,7 +386,7 @@ func (t *TableSource) Find(ctx context.Context, key any, with []string) (*Record
 func (t *TableSource) Create(ctx context.Context, attributes map[string]any) (any, error) {
 	values := db.Values{}
 	for column, value := range attributes {
-		values[column] = value
+		values[column] = t.store(column, value)
 	}
 	if t.timestamps {
 		now := date.Now(ctx).UTC()
@@ -224,7 +399,7 @@ func (t *TableSource) Create(ctx context.Context, attributes map[string]any) (an
 func (t *TableSource) Update(ctx context.Context, key any, attributes map[string]any) error {
 	values := db.Values{}
 	for column, value := range attributes {
-		values[column] = value
+		values[column] = t.store(column, value)
 	}
 	if t.timestamps {
 		values["updated_at"] = date.Now(ctx).UTC()
@@ -234,6 +409,18 @@ func (t *TableSource) Update(ctx context.Context, key any, attributes map[string
 	}
 	_, err := db.Table(t.table).WhereEq(t.key, key).Update(ctx, values)
 	return err
+}
+
+// store is a value as a cast column keeps it (JSON as text).
+func (t *TableSource) store(column string, value any) any {
+	if t.casts[column] == CastJSON && value != nil {
+		if _, isText := value.(string); !isText {
+			if raw, err := json.Marshal(value); err == nil {
+				return string(raw)
+			}
+		}
+	}
+	return value
 }
 
 // Delete deletes a record, or moves it to the trash.
@@ -303,9 +490,36 @@ func (t *TableSource) records(ctx context.Context, q *db.Query) ([]*Record, erro
 	}
 	records := make([]*Record, 0, len(rows))
 	for _, row := range rows {
+		for column := range t.casts {
+			if value, ok := row[column]; ok {
+				row[column] = t.cast(column, value)
+			}
+		}
 		records = append(records, NewRecord(row[t.key], row))
 	}
 	return records, nil
+}
+
+// cast reads a stored value as its column's cast says.
+func (t *TableSource) cast(column string, value any) any {
+	if value == nil {
+		return nil
+	}
+	switch t.casts[column] {
+	case CastBoolean:
+		if text, ok := value.(string); ok {
+			return text != "" && text != "0" && text != "false"
+		}
+		return phpTruthy(value)
+	case CastJSON:
+		if text, ok := value.(string); ok {
+			var decoded any
+			if json.Unmarshal([]byte(text), &decoded) == nil {
+				return decoded
+			}
+		}
+	}
+	return value
 }
 
 // load adds each named belongs-to relationship to the records as a nested map.

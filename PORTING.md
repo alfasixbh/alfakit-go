@@ -16,7 +16,14 @@ idiomatic Go.
     a runtime struct), `labels.go`, `json.go` (omit-default helpers, column normalisation).
   - forms: `form.go`, `text_input.go`, `textarea.go`, `select.go`, `toggle.go`;
     layout: `section.go`, `grid.go`.
-  - tables: `table.go`, `table_state.go`, `text_column.go` (also the `Column` interface);
+  - tables: `table.go` (options, `Load`, groups, summaries, reordering, selection),
+    `table_state.go` and `query_string.go` (PHP `parse_str` over an ordered `QueryMap`),
+    `table_persistence.go` (session state), `table_endpoints.go` (`_alfakit/table/cell`,
+    `reorder`, `columns`, bulk actions), `column.go` (the `Column` interface and shared
+    options), `text_column.go`, `icon_column.go`, `image_column.go`, `color_column.go`,
+    `editable_columns.go` (toggle, checkbox, text input, select; `UpdateCell`),
+    `summarizer.go`, `filters.go` (select, ternary, trashed, custom filters, indicators),
+    `bulk_action.go`, `format.go` (dates, numbers, money, markdown, sanitising);
     data: `source.go` (`DataSource`, `ListQuery`, `Constraint`), `table_source.go`.
   - actions: `action.go` (`Action`, `Modal`, Create/Edit/Delete).
   - panel and HTTP: `resource.go`, `panel.go`, `routes.go` (routes, the panel's Inertia and
@@ -131,8 +138,13 @@ cases you skip with the reason.
   `<slug>/<page>` and the token payload is `{panel, resource, page, record, user,
   issued_at}` rather than PHP's page class and parameters (the token is opaque to clients).
 - Icons pass through as given: no heroicon alias resolution yet.
-- Tables: the page option `"all"`, filters, bulk actions, tabs, selection scope, cursor
-  pagination and JSON-path columns (`meta.color`) are not ported.
+- Tables: tabs, views, simple/cursor/load-more pagination, deferred totals, the
+  spreadsheet, content layouts (split/stack/grid), `records()` tables, aggregate columns
+  (`counts`, `exists`, `sum`), enum states, closure options that need the PHP container
+  (query closures, `hiddenOn`, label closures) and remote select-column options are not
+  ported; `tables_fixtures_test.go` lists the skipped fixture cases. Summarizers have no
+  custom aggregates, query narrowing or formatting. Saving a cell or a new order runs no
+  database transaction.
 - Relationship selects load every option, on the page and again when validating a submit.
 - The panel prop (`alfakit`) has only what the renderers need for these pages (no global
   search, command palette, error notifications, slots, real translations).

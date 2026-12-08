@@ -18,6 +18,11 @@ type actionRequest struct {
 	Component string         `json:"component"`
 	Record    any            `json:"record"`
 	Data      map[string]any `json:"data"`
+	// Bulk actions: the selected keys, or all records matching the page's table state.
+	Records    []any  `json:"records"`
+	AllRecords any    `json:"allRecords"`
+	Bulk       any    `json:"bulk"`
+	TableQuery string `json:"tableQuery"`
 }
 
 // openContext checks the request's token for this panel and user.
@@ -112,6 +117,9 @@ func (p *Panel) action(r *web.Request) *web.Response {
 		notify(r, body.Action, "Saved")
 		return web.Redirect(p.editURL(resource, record))
 
+	case c.Page == "list" && isBulkRequest(body):
+		return p.bulkAction(r, req, body)
+
 	case c.Page == "list":
 		// A row action names its record; the token only says which list it came from.
 		if keyString(body.Record) == "" {
@@ -172,6 +180,9 @@ func (p *Panel) modal(r *web.Request) *web.Response {
 	c, _, fail := p.openContext(r, query.Get("token"))
 	if fail != nil {
 		return fail
+	}
+	if isBulkQuery(r) {
+		return p.bulkModal(r, c, query.Get("action"))
 	}
 	req, fail := p.resolve(r, c.Resource)
 	if fail != nil {

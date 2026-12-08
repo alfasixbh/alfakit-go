@@ -90,15 +90,16 @@ func (p *Panel) list(r *web.Request) *web.Response {
 		return web.Abort(http.StatusForbidden)
 	}
 
-	table := p.tableFor(resource, scope)
-	block, err := table.Load(r, resource.Source(), TableStateFrom(r.URL.Query()), scope)
+	table := p.withColumnOrder(r, resource.Slug(), req.user, p.tableFor(resource, scope))
+	block, err := table.Load(r, resource.Source(), p.tableState(r, resource.Slug(), req.user, table), scope)
 	if err != nil {
 		return web.Fail(err)
 	}
 	block["key"], block["component"] = "table", "table"
 
-	headerActions := table.headerActions
-	if len(headerActions) == 0 && Can(resource, AbilityCreate, scope) {
+	// The table's own header actions are in its block; the page has the create button.
+	var headerActions []*Action
+	if Can(resource, AbilityCreate, scope) {
 		headerActions = []*Action{NewCreateAction(resource.ModelLabel(), p.URL(resource.Slug()+"/create"))}
 	}
 	actions := []Map{}

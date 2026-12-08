@@ -4,7 +4,9 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/web"
 )
 
@@ -48,7 +50,10 @@ type Scope struct {
 	State map[string]any
 	// Request is the HTTP request, or nil outside one (tests).
 	Request *web.Request
+	// Clock is the current time outside a request (tests); requests read date.Now.
+	Clock func() time.Time
 
+	ctx    context.Context
 	shared *scopeShared
 }
 
@@ -72,12 +77,34 @@ func (s *Scope) WithSource(source DataSource) *Scope {
 	return &c
 }
 
-// Context is the request's context, or a background context outside a request.
+// Context is the request's context, the one given with WithContext, or a background
+// context.
 func (s *Scope) Context() context.Context {
 	if s.Request != nil {
 		return s.Request
 	}
+	if s.ctx != nil {
+		return s.ctx
+	}
 	return context.Background()
+}
+
+// WithContext returns a copy of the scope whose queries run on ctx (outside a request).
+func (s *Scope) WithContext(ctx context.Context) *Scope {
+	c := *s
+	c.ctx = ctx
+	return &c
+}
+
+// Now is the current time: the request's application clock, Clock, or the system's.
+func (s *Scope) Now() time.Time {
+	switch {
+	case s.Clock != nil:
+		return s.Clock()
+	case s.Request != nil:
+		return date.Now(s.Request)
+	}
+	return time.Now()
 }
 
 // Fail records an error met while building a schema (a failed query); the page answers
