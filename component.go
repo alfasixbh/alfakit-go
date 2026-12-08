@@ -163,23 +163,32 @@ func SchemasIn(components []Component, container *SchemaContext) []Map {
 }
 
 // Fields lists every visible field of a list of components, including those inside
-// layout, in order.
+// layout, in order. Fields inside a component with a state path (`statePath()`,
+// `relationship()`) report their absolute state path (`meta.seo`).
 func Fields(components []Component, s *Scope) []Field {
 	var found []Field
-	var walk func(Component)
-	walk = func(component Component) {
+	var walk func(component Component, base string, relationship bool)
+	walk = func(component Component, base string, relationship bool) {
 		if component == nil || !component.Visible(s) {
 			return
 		}
+		if nester, ok := component.(stateNester); ok {
+			if path, isRelationship := nester.nestedStatePath(); path != "" {
+				base, relationship = joinPath(base, path), relationship || isRelationship
+			}
+		}
 		if field, ok := component.(Field); ok {
+			if base != "" {
+				field = &nestedField{Field: field, path: joinPath(base, field.StatePath()), base: base, relationship: relationship}
+			}
 			found = append(found, field)
 		}
 		for _, child := range component.Children() {
-			walk(child)
+			walk(child, base, relationship)
 		}
 	}
 	for _, component := range components {
-		walk(component)
+		walk(component, "", false)
 	}
 	return found
 }
