@@ -16,17 +16,16 @@ type pageRequest struct {
 }
 
 func (p *Panel) resolve(r *web.Request, slug string) (*pageRequest, *web.Response) {
-	user, ok := p.user(r)
-	if !ok {
+	visit := p.visit(r)
+	if visit.User == nil {
 		return nil, web.Abort(http.StatusUnauthorized)
 	}
 	resource := p.FindResource(slug)
 	if resource == nil {
 		return nil, web.Abort(http.StatusNotFound)
 	}
-	scope := NewScope(p.id, user).WithSource(resource.Source())
-	scope.Request = r
-	return &pageRequest{user: user, resource: resource, scope: scope}, nil
+	scope := p.Scope(visit).WithSource(resource.Source())
+	return &pageRequest{user: *visit.User, resource: resource, scope: scope}, nil
 }
 
 // findRecord reads a record by the key a URL or request names, or answers 404.
@@ -42,13 +41,6 @@ func findRecord(r *web.Request, resource Resource, key any) (*Record, *web.Respo
 		return nil, web.Abort(http.StatusNotFound)
 	}
 	return record, nil
-}
-
-func (p *Panel) dashboard(*web.Request) *web.Response {
-	if len(p.resources) == 0 {
-		return web.Abort(http.StatusNotFound)
-	}
-	return web.Redirect(p.URL(p.resources[0].Slug()))
 }
 
 func (p *Panel) editURL(resource Resource, record *Record) string {
@@ -71,10 +63,10 @@ func (p *Panel) tableFor(resource Resource, s *Scope) *Table {
 	}
 	if len(table.recordActions) == 0 {
 		if canUpdate {
-			table.recordActions = append(table.recordActions, NewEditAction(func(r *Record) string { return p.editURL(resource, r) }))
+			table.recordActions = append(table.recordActions, NewEditAction(func(r *Record) string { return p.editURL(resource, r) }).Label(s.T("actions.edit.label")))
 		}
 		if Can(resource, AbilityDelete, s) {
-			table.recordActions = append(table.recordActions, NewDeleteAction())
+			table.recordActions = append(table.recordActions, NewDeleteAction().Label(s.T("actions.delete.label")))
 		}
 	}
 	return table
@@ -99,7 +91,7 @@ func (p *Panel) list(r *web.Request) *web.Response {
 
 	headerActions := table.headerActions
 	if len(headerActions) == 0 && Can(resource, AbilityCreate, scope) {
-		headerActions = []*Action{NewCreateAction(resource.ModelLabel(), p.URL(resource.Slug()+"/create"))}
+		headerActions = []*Action{NewCreateAction(resource.ModelLabel(), p.URL(resource.Slug()+"/create")).Label(scope.T("actions.create.label", "label", resource.ModelLabel()))}
 	}
 	actions := []Map{}
 	for _, action := range headerActions {
@@ -119,7 +111,7 @@ func (p *Panel) list(r *web.Request) *web.Response {
 		"layout":        "app",
 		"title":         title,
 		"heading":       title,
-		"breadcrumbs":   []Map{{"label": title, "url": p.URL(resource.Slug())}, {"label": "List"}},
+		"breadcrumbs":   []Map{{"label": title, "url": p.URL(resource.Slug())}, {"label": scope.T("panel.resources.list")}},
 		"headerActions": actions,
 		"content":       []Map{block},
 		"token":         token,
@@ -139,19 +131,19 @@ func (p *Panel) create(r *web.Request) *web.Response {
 
 	form := resource.Form(scope)
 	listURL := p.URL(resource.Slug())
-	block := form.Block(scope, form.DefaultState(scope), formActions("create", "Create", listURL))
+	block := form.Block(scope, form.DefaultState(scope), formActions(scope, "create", scope.T("forms.actions.create"), listURL))
 	token, err := PageContext{Panel: p.id, Resource: resource.Slug(), Page: "create", User: req.user.KeyString()}.Seal(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	title := "Create " + resource.ModelLabel()
+	title := scope.T("panel.resources.create.title", "label", resource.ModelLabel())
 
 	return p.render(scope, Map{
 		"class":       resource.Slug() + "/create",
 		"layout":      "app",
 		"title":       title,
 		"heading":     title,
-		"breadcrumbs": []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, {"label": "Create"}},
+		"breadcrumbs": []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, {"label": scope.T("panel.resources.create.breadcrumb")}},
 		"content":     []Map{block},
 		"token":       token,
 	})
@@ -174,20 +166,20 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 
 	form := resource.Form(scope)
 	listURL := p.URL(resource.Slug())
-	block := form.Block(scope, form.StateOf(record, scope), formActions("save", "Save changes", listURL))
+	block := form.Block(scope, form.StateOf(record, scope), formActions(scope, "save", scope.T("forms.actions.save"), listURL))
 	token, err := PageContext{Panel: p.id, Resource: resource.Slug(), Page: "edit", Record: record.Key, User: req.user.KeyString()}.Seal(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	name := RecordTitle(resource, record)
-	title := "Edit " + name
+	title := scope.T("panel.resources.edit.title", "label", name)
 
 	return p.render(scope, Map{
 		"class":       resource.Slug() + "/edit",
 		"layout":      "app",
 		"title":       title,
 		"heading":     title,
-		"breadcrumbs": []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, {"label": name}, {"label": "Edit"}},
+		"breadcrumbs": []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, {"label": name}, {"label": scope.T("panel.resources.edit.breadcrumb")}},
 		"content":     []Map{block},
 		"token":       token,
 		"record":      record.Key,
@@ -195,10 +187,10 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 }
 
 // formActions are a form page's submit and cancel buttons.
-func formActions(name, label, cancelURL string) []Map {
+func formActions(s *Scope, name, label, cancelURL string) []Map {
 	return []Map{
 		{"type": "Action", "name": name, "label": label, "color": "primary", "variant": "button", "hasAction": true, "keyBindings": []string{"mod+s"}},
-		{"type": "Action", "name": "cancel", "label": "Cancel", "color": "gray", "variant": "button", "url": cancelURL},
+		{"type": "Action", "name": "cancel", "label": s.T("forms.actions.cancel"), "color": "gray", "variant": "button", "url": cancelURL},
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
@@ -21,10 +22,12 @@ type actionRequest struct {
 }
 
 // openContext checks the request's token for this panel and user.
+// A guest's tokens are those of the guest pages (no user); a token issued to a user is
+// refused to anyone else, guests included.
 func (p *Panel) openContext(r *web.Request, token string) (PageContext, PanelUser, *web.Response) {
-	user, ok := p.user(r)
-	if !ok {
-		return PageContext{}, user, web.Abort(http.StatusUnauthorized)
+	var user PanelUser
+	if current := p.users.current(r); current != nil {
+		user = *current
 	}
 	c, err := OpenToken(r, token, p.id, user.KeyString())
 	if err != nil {
@@ -54,15 +57,23 @@ func (p *Panel) action(r *web.Request) *web.Response {
 	if body.Action == "" {
 		return web.Abort(http.StatusBadRequest)
 	}
+	data := body.Data
+	if data == nil {
+		data = map[string]any{}
+	}
+	switch {
+	case isGuestPage(c.Page) || c.Page == pageProfile || c.Page == pageEmailVerification:
+		return p.authAction(r, c.Page, body.Action, data)
+	case p.users.current(r) == nil:
+		return web.Abort(http.StatusUnauthorized)
+	case strings.HasPrefix(c.Page, customPagePrefix):
+		return p.pageAction(r, c, body.Action, data)
+	}
 	req, fail := p.resolve(r, c.Resource)
 	if fail != nil {
 		return fail
 	}
 	resource := req.resource
-	data := body.Data
-	if data == nil {
-		data = map[string]any{}
-	}
 
 	switch {
 	case c.Page == "create" && body.Action == "create":
@@ -84,7 +95,7 @@ func (p *Panel) action(r *web.Request) *web.Response {
 		if err != nil {
 			return web.Fail(err)
 		}
-		notify(r, body.Action, "Created")
+		notify(r, body.Action, req.scope.T("forms.actions.created"))
 		return web.Redirect(p.URL(resource.Slug() + "/" + keyString(key) + "/edit"))
 
 	case c.Page == "edit" && body.Action == "save":
@@ -109,7 +120,7 @@ func (p *Panel) action(r *web.Request) *web.Response {
 		if err := resource.Source().Update(r, record.Key, values); err != nil {
 			return web.Fail(err)
 		}
-		notify(r, body.Action, "Saved")
+		notify(r, body.Action, req.scope.T("forms.actions.saved"))
 		return web.Redirect(p.editURL(resource, record))
 
 	case c.Page == "list":
@@ -200,5 +211,5 @@ func (p *Panel) logout(r *web.Request) *web.Response {
 	if err := auth.Logout(r); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect(p.login())
+	return web.Redirect(cmpOr(p.login(), "/")).WithStatus(http.StatusSeeOther)
 }
