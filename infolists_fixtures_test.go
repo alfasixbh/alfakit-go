@@ -182,10 +182,10 @@ var skippedEntryCases = map[string]string{
 	"repeatable-entry/typed_item_closure_throws_template_pass": "a PHP type error; Go callbacks are typed at compile time",
 }
 
-// pendingFormat are cases that fail only because format.go/html.go/icons.go are
+// pendingEntryFormat are cases that fail only because format.go/html.go/icons.go are
 // placeholders on this branch (port/layout-format implements them); remove after merging.
 // They all pass against port/layout-format (ddc50fa).
-var pendingFormat = map[string]bool{
+var pendingEntryFormat = map[string]bool{
 	"entry/url_blank_is_null":                           true,
 	"entry/url_data_dropped":                            true,
 	"entry/url_entity_encoded_javascript_dropped":       true,
@@ -699,13 +699,13 @@ func TestInfolistEntriesMatchPHP(t *testing.T) {
 				got = rendered[0]
 			}
 			if !reflectEqualJSON(t, got, c["json"]) {
-				if pendingFormat[id] {
+				if pendingEntryFormat[id] {
 					continue
 				}
 				failed = append(failed, id)
 				assertJSON(t, id, got, c["json"])
-			} else if pendingFormat[id] {
-				t.Logf("%s passes: remove it from pendingFormat", id)
+			} else if pendingEntryFormat[id] {
+				t.Logf("%s passes: remove it from pendingEntryFormat", id)
 			}
 		}
 	}
