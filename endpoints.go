@@ -1,8 +1,10 @@
 package alfakit
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -14,11 +16,35 @@ import (
 
 // actionRequest is the body of `POST _alfakit/actions`.
 type actionRequest struct {
-	Token     string         `json:"token"`
-	Action    string         `json:"action"`
-	Component string         `json:"component"`
-	Record    any            `json:"record"`
-	Data      map[string]any `json:"data"`
+	Token     string   `json:"token"`
+	Action    string   `json:"action"`
+	Component string   `json:"component"`
+	Record    any      `json:"record"`
+	Data      formData `json:"data"`
+}
+
+// formData is a form's state. A form without fields has PHP's empty array as its state,
+// which the renderers send back as `[]`.
+type formData map[string]any
+
+func (d *formData) UnmarshalJSON(raw []byte) error {
+	if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 && trimmed[0] == '[' {
+		var list []any
+		if err := json.Unmarshal(trimmed, &list); err != nil {
+			return err
+		}
+		if len(list) > 0 {
+			return errors.New("alfakit: form data is a list")
+		}
+		*d = formData{}
+		return nil
+	}
+	var values map[string]any
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return err
+	}
+	*d = values
+	return nil
 }
 
 // openContext checks the request's token for this panel and user.
@@ -57,7 +83,7 @@ func (p *Panel) action(r *web.Request) *web.Response {
 	if body.Action == "" {
 		return web.Abort(http.StatusBadRequest)
 	}
-	data := body.Data
+	data := map[string]any(body.Data)
 	if data == nil {
 		data = map[string]any{}
 	}

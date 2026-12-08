@@ -19,15 +19,28 @@ idiomatic Go.
   - tables: `table.go`, `table_state.go`, `text_column.go` (also the `Column` interface);
     data: `source.go` (`DataSource`, `ListQuery`, `Constraint`), `table_source.go`.
   - actions: `action.go` (`Action`, `Modal`, Create/Edit/Delete).
-  - panel and HTTP: `resource.go`, `panel.go`, `routes.go` (routes, the panel's Inertia and
-    auth middleware), `pages.go` (list/create/edit), `endpoints.go` (`_alfakit/actions`,
-    `_alfakit/actions/modal`, logout), `token.go`.
+  - panel and HTTP: `resource.go`, `panel.go` (every panel option and the shared `alfakit`
+    prop), `routes.go` (routes, the panel's Inertia and auth middleware), `pages.go`
+    (list/create/edit), `endpoints.go` (`_alfakit/actions`, `_alfakit/actions/modal`,
+    logout), `token.go`.
+  - panel configuration: `theme.go` (themes, fonts, colours), `navigation.go` (items, groups,
+    user menu items), `custom_page.go` (the `Page` interface and the Dashboard),
+    `panel_pages.go` (their routes and header actions), `panel_endpoints.go` (language
+    switch, global search, command palette).
+  - authentication: `auth.go` (options and the login, registration, password reset, email
+    verification and profile pages), `auth_endpoints.go` (their routes and form actions).
+  - languages: `localization.go` (locales, direction, the switcher, resolving the request's
+    locale), `i18n.go` (`Translator`, `T`, `Choice`); `lang/*.json` are AlfaKit's PHP strings,
+    regenerated with `ALFAKIT_PATH=~/Herd/alfakit php lang/generate.php`.
 - `*_test.go` at the root compare with the PHP fixtures in `testdata/fixtures/<area>/`
   (see `testdata/README.md`).
 - `playground/`: a Laravel Go app using the module through a `replace` directive (SQLite,
   seeded `admin@example.com` / `password`). Panels `/admin` (Posts) and `/team` (read-only
   Posts). `playground/tests/feature/` test the pages and endpoints through HTTP and SQL;
-  `playground/tests/browser/smoke.mjs` walks the panel in Chrome.
+  `playground/tests/browser/smoke.mjs` walks the panel in Chrome, and
+  `playground/tests/browser/panel.mjs` the sign-in, registration, email verification,
+  password reset, profile, languages, custom page and second panel (run it from
+  `playground/`: it runs `./app queue:work --stop-when-empty` to send the emails).
 
 One package, not one per area: forms, tables and actions refer to each other (a section has
 header actions, a table has row actions, an action has a form), which Go's packages cannot
@@ -65,8 +78,9 @@ Playwright comes from `~/Herd/alfakit/e2e` (read-only use).
 - **Only allowlisted names reach SQL.** Column names come from declared columns, fields and
   relationships; request text is only ever a bound value (`Table.Query` matches the sort
   column against sortable columns; search escapes LIKE wildcards with `!`).
-- **Every UI string the server sends is English by default and translatable later**: keep
-  them in one place per file; a `t("key", "English")` helper will come with i18n.
+- **Every UI string the server sends is translated**: `s.T("group.key", "name", value)`
+  (or `Translator.T`) with a key of PHP's `lang/en/*.php`, which `lang/generate.php` copies
+  into `lang/<locale>.json`. Renderer strings go to the client as `alfakit.translations`.
 - **Validation is Laravel Go's.** Field rules are `alfakit.Rule{Name, Check}`: `Check` is a
   `go.laravel.com/validation` rule (`rule.Max(120)`), `Name` is how PHP's rules list writes it
   (`max:120`, compared with the fixtures' `validationRules`). `Validate` builds a struct type
@@ -134,8 +148,22 @@ cases you skip with the reason.
 - Tables: the page option `"all"`, filters, bulk actions, tabs, selection scope, cursor
   pagination and JSON-path columns (`meta.color`) are not ported.
 - Relationship selects load every option, on the page and again when validating a submit.
-- The panel prop (`alfakit`) has only what the renderers need for these pages (no global
-  search, command palette, error notifications, slots, real translations).
+- The panel prop (`alfakit`): tenancy, MFA, database notifications, plugins, render hooks
+  other than the credit footer, SPA prefetch, the dashboard's widgets and its saved layout,
+  and the command palette's custom commands and recent records are not ported (the skipped
+  cases are listed in `panel_fixtures_test.go`). Once-prop keys hash with SHA-256 where PHP
+  uses xxh3 (the key is opaque to clients).
+- `page.class` is the PHP class name for the auth pages and the Dashboard, and the page's
+  slug for custom pages.
+- The PHP fixtures were generated without AlfaKit's translation packs, so their French and
+  Arabic strings are English; the fixture tests render with the English translator and
+  compare the Arabic bundle by keys.
+- The password reset and email verification links use one route name each
+  (`password.reset`, `verification.verify`, as Laravel Go's `auth` expects) for every
+  panel: set `PasswordResetRouteName` / `EmailVerificationRouteName` on the second panel
+  that enables them. The reset link is `/{panel}/password-reset/reset/{token}?email=`.
+- MFA (TOTP, email codes, recovery codes) is not ported: Laravel Go has no one-time codes.
+- An action posted with `data: []` (PHP's empty form state) reads as an empty form.
 - Validation messages name nested items by their parent (`The selected tags is invalid.`),
   where PHP names the item path.
 

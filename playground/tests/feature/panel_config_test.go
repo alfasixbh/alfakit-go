@@ -163,7 +163,7 @@ func TestRegistrationAndEmailVerification(t *testing.T) {
 	want["subheading"] = "We sent a verification link to new@example.com. Click it to continue."
 	samePage(t, prompt.Prop[map[string]any]("page"), want)
 
-	visit(t, client.WithoutRedirects(), "/admin/_alfakit/actions", map[string]any{"token": prompt.Prop[string]("page.token"), "action": "resend"}).AssertFound()
+	visit(t, client.WithoutRedirects(), "/admin/_alfakit/actions", map[string]any{"token": prompt.Prop[string]("page.token"), "action": "resend", "data": []any{}}).AssertFound()
 	sent := emails.Queued[auth.VerificationEmail]()
 	if len(sent) != 1 {
 		t.Fatalf("%d verification emails queued", len(sent))
