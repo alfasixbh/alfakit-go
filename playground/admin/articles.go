@@ -50,7 +50,7 @@ func (Articles) Table(s *alfakit.Scope) *alfakit.Table {
 	).
 		Filters(
 			alfakit.NewSelectFilter("status").Options(articleStatuses...).Multiple(),
-			alfakit.NewSelectFilter("author").Relationship("author").HasEmptyOption().EmptyRelationshipOptionLabel("No author"),
+			alfakit.NewSelectFilter("author").Relationship("author").Searchable().HasEmptyOption().EmptyRelationshipOptionLabel("No author"),
 			alfakit.NewTernaryFilter("is_featured").Label("Featured"),
 			alfakit.NewTrashedFilter(),
 		).

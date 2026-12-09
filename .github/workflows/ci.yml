@@ -126,20 +126,23 @@ jobs:
         working-directory: playground
         run: go test -count=1 ./...
 
+  # The same walkthroughs against each renderer on SQLite (one build holds the three entries,
+  # and ALFAKIT_RENDERER picks the root view that loads one: scripts/browser.sh), and React
+  # on PostgreSQL 17 and MySQL 8.
   browser:
-    name: Browser tests (playground, ${{ matrix.name }})
+    name: Browser tests (playground, ${{ matrix.renderer }}, ${{ matrix.database }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
+        renderer: [react, vue, svelte]
+        database: [sqlite]
         include:
-          - name: SQLite
-            url: sqlite:storage/database.sqlite
-          - name: PostgreSQL 17
-            url: postgres://postgres:postgres@127.0.0.1:5432/alfakit?sslmode=disable
-          - name: MySQL 8
-            url: mysql://root:root@127.0.0.1:3306/alfakit
+          - renderer: react
+            database: postgres
+          - renderer: react
+            database: mysql
     services:
       postgres:
         image: postgres:17
@@ -161,7 +164,7 @@ jobs:
       PORT: 8310
       PLAYWRIGHT_FROM: ${{ github.workspace }}/.playwright
       # The playground reads DATABASE_URL from the environment before its .env.
-      DATABASE_URL: ${{ matrix.url }}
+      DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgres://postgres:postgres@127.0.0.1:5432/alfakit?sslmode=disable' || matrix.database == 'mysql' && 'mysql://root:root@127.0.0.1:3306/alfakit' || 'sqlite:storage/database.sqlite' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -186,7 +189,6 @@ jobs:
           sed -i "s#^APP_URL=.*#APP_URL=http://127.0.0.1:${PORT}#" .env
           ./app key:generate
           npm ci
-          npm run build
 
       # The scripts launch Chrome (the runner's) through Playwright from PLAYWRIGHT_FROM.
       - name: Install Playwright
@@ -197,20 +199,8 @@ jobs:
           npm install @playwright/test@1
 
       - name: Run each script on a fresh database
-        working-directory: playground
-        run: |
-          ./app migrate:fresh --seed > /dev/null
-          ./app serve --host 127.0.0.1 --port ${PORT} > ../serve.log 2>&1 &
-          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:${PORT}/up && break; sleep 1; done
-          status=0
-          for script in tests/browser/*.mjs; do
-            ./app migrate:fresh --seed > /dev/null
-            echo "::group::${script}"
-            node "$script" http://127.0.0.1:${PORT} || status=1
-            echo "::endgroup::"
-          done
-          exit $status
+        run: scripts/browser.sh ${{ matrix.renderer }} ${PORT}
 
       - name: Server log
         if: failure()
-        run: tail -200 serve.log
+        run: tail -200 playground/storage/logs/browser-${{ matrix.renderer }}.log

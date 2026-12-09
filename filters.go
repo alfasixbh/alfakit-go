@@ -369,8 +369,12 @@ func (f *SelectFilter) form(s *Scope, c *columnContext) []Map {
 		extra["selectedLabels"], extra["searchable"], extra["searchDebounce"] = []any{}, true, 300
 	}
 	options := []Map{}
-	for _, option := range f.allOptions(c) {
-		options = append(options, Map{"value": phpString(option.Value), "label": option.Label})
+	// A searchable relationship select without Preload searches the server (schema/options on
+	// `{table}.filters`), "None" among the results, as PHP's Select and EmptyOptionSelect do.
+	if f.relationship == "" || !f.searchable || f.preload {
+		for _, option := range f.allOptions(c) {
+			options = append(options, Map{"value": phpString(option.Value), "label": option.Label})
+		}
 	}
 	return []Map{selectField(f.name, f.field(), translatePhrase(s, f.rawLabel()), options, translatePhrase(s, orDefault(f.placeholder, filterSelectPlaceholder)), extra)}
 }

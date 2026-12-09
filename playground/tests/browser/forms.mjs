@@ -26,7 +26,7 @@ const expectValue = async (name, expected) => {
   const value = await field(name).inputValue()
   if (value !== expected) throw new Error(`${name}: ${JSON.stringify(value)} != ${JSON.stringify(expected)}`)
 }
-const label = (text) => page.locator('label').filter({ hasText: new RegExp(`^${text}\\*?$`) })
+const label = (text) => page.locator('label').filter({ hasText: new RegExp(`^\\s*${text}\\s*\\*?\\s*$`) })
 const title = `Showcase ${Date.now()}`
 const slug = title.toLowerCase().replace(/ /g, '-')
 
@@ -43,7 +43,7 @@ await check('every field renders', async () => {
   await page.goto(`${base}/admin/showcase-items/create`)
   for (const label of ['Title', 'Slug', 'Email', 'Quantity', 'Summary', 'Category', 'Status', 'Tags', 'Kind', 'Priority', 'Is active', 'Terms accepted',
     'Published on', 'Starts at', 'Color', 'Code', 'Amount', 'Amount (cents)', 'Rating', 'Icon', 'Keywords', 'Meta', 'Snippet', 'Title translations']) {
-    await page.locator('label').filter({ hasText: new RegExp(`^${label.replace(/[()]/g, '\\$&')}\\*?$`) }).first().waitFor({ timeout: 5000 })
+    await page.locator('label').filter({ hasText: new RegExp(`^\\s*${label.replace(/[()]/g, '\\$&')}\\s*\\*?\\s*$`) }).first().waitFor({ timeout: 5000 })
   }
 })
 
@@ -120,7 +120,8 @@ await check('values are saved and shown again', async () => {
   if ((await page.getByRole('switch', { name: 'Is active' }).getAttribute('aria-checked')) !== 'true') throw new Error('toggle')
   await expectValue('published_on', '2026-03-04')
   await page.getByText('gamma', { exact: true }).waitFor({ timeout: 3000 })
-  if ((await page.locator('input[value="lang"]').count()) === 0) throw new Error('key-value row')
+  // The input's value, not its attribute: Svelte and Vue set the property only.
+  if (!(await page.locator('input').evaluateAll((inputs) => inputs.some((input) => input.value === 'lang')))) throw new Error('key-value row')
 })
 
 await check('repeater and builder', async () => {
@@ -211,6 +212,24 @@ await check('edit and save', async () => {
   await toast('Saved')
   await page.reload()
   await expectValue('summary', 'Changed summary.')
+})
+
+await check('field action modal: live field and searchable select', async () => {
+  await page.goto(`${base}/admin/posts/create`)
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: 'Suggest' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('Suggest a title', { exact: true }).first().waitFor({ timeout: 5000 })
+  const refreshed = page.waitForResponse((response) => response.url().includes('/_alfakit/schema/refresh'))
+  await dialog.getByLabel('Angle').fill('generics')
+  await dialog.getByLabel('Angle').blur()
+  const response = await refreshed
+  if (response.status() !== 200) throw new Error(`refresh: ${response.status()}`)
+  await page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"] input')].some((input) => input.value === 'Why generics'), null, { timeout: 5000 })
+  await dialog.getByRole('combobox').first().click()
+  await page.getByRole('option', { name: 'Laravel', exact: true }).click({ timeout: 5000 })
+  await dialog.getByRole('button', { name: 'Submit', exact: true }).click()
+  await toast('Suggested a title about laravel')
 })
 
 await check('no browser errors', async () => {

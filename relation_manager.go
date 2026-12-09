@@ -303,44 +303,53 @@ func relationManagersBlock(r *web.Request, resource Resource, s *Scope, record *
 // on the parent's edit page. The parent comes from the token, never the request; the user
 // must be allowed to edit it, and the records come from the parent's related records only.
 func (p *Panel) locateManagerAction(r *web.Request, c PageContext, params actionParams) (*located, *web.Response) {
-	if c.Page != "edit" || c.Parent != nil {
-		return nil, web.Abort(http.StatusNotFound)
-	}
-	req, fail := p.resolve(r, c.Resource)
+	manager, owner, scope, fail := p.managerOf(r, c, params.component)
 	if fail != nil {
 		return nil, fail
 	}
-	parent, fail := findRecord(r, req.resource, c.Record)
-	if fail != nil {
-		return nil, fail
-	}
-	scope := req.scope.WithOperation(OperationEdit).WithRecord(parent)
-	if !Can(req.resource, AbilityUpdate, scope) {
-		return nil, web.Abort(http.StatusForbidden)
-	}
-	managed, ok := req.resource.(RelationManaged)
-	if !ok {
-		return nil, web.Abort(http.StatusNotFound)
-	}
-	var manager *RelationManager
-	for _, candidate := range managed.Relations() {
-		if candidate.Component() == params.component {
-			manager = candidate
-		}
-	}
-	if manager == nil {
-		return nil, web.Abort(http.StatusNotFound)
-	}
-	owner, err := ownerFor(r, req.resource, manager, scope, parent)
-	if err != nil {
-		return nil, web.Fail(err)
-	}
-	// The manager's forms load their relationships' options from the related source.
-	scope = scope.WithSource(owner.Source)
 	table := manager.buildTable(scope).ActionOwner(owner)
 	found, fail := locateInTable(r, table, owner.Source, scope, params)
 	if fail != nil {
 		return nil, fail
 	}
 	return found.find(params)
+}
+
+// managerOf is the relation manager `component` names on the parent's edit page the token
+// names, after the page's checks, with its owner and the scope its table and forms use.
+func (p *Panel) managerOf(r *web.Request, c PageContext, component string) (*RelationManager, *ActionOwner, *Scope, *web.Response) {
+	if c.Page != "edit" || c.Parent != nil {
+		return nil, nil, nil, web.Abort(http.StatusNotFound)
+	}
+	req, fail := p.resolve(r, c.Resource)
+	if fail != nil {
+		return nil, nil, nil, fail
+	}
+	parent, fail := findRecord(r, req.resource, c.Record)
+	if fail != nil {
+		return nil, nil, nil, fail
+	}
+	scope := req.scope.WithOperation(OperationEdit).WithRecord(parent)
+	if !Can(req.resource, AbilityUpdate, scope) {
+		return nil, nil, nil, web.Abort(http.StatusForbidden)
+	}
+	managed, ok := req.resource.(RelationManaged)
+	if !ok {
+		return nil, nil, nil, web.Abort(http.StatusNotFound)
+	}
+	var manager *RelationManager
+	for _, candidate := range managed.Relations() {
+		if candidate.Component() == component {
+			manager = candidate
+		}
+	}
+	if manager == nil {
+		return nil, nil, nil, web.Abort(http.StatusNotFound)
+	}
+	owner, err := ownerFor(r, req.resource, manager, scope, parent)
+	if err != nil {
+		return nil, nil, nil, web.Fail(err)
+	}
+	// The manager's forms load their relationships' options from the related source.
+	return manager, owner, scope.WithSource(owner.Source), nil
 }

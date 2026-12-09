@@ -44,8 +44,9 @@ const visit = async (query) => {
 const row = (title) => page.locator('tbody tr').filter({ has: page.getByText(title, { exact: true }) }).first()
 const cellResponse = () => page.waitForResponse((response) => response.url().includes('/_alfakit/table/cell'))
 const toast = (text) => page.locator('[data-sonner-toast]').filter({ hasText: text }).first().waitFor({ timeout: 5000 })
-// The bulk actions bar's button (row actions are icon buttons without text).
-const bulkButton = (name) => page.locator('button').filter({ hasText: new RegExp(`^${name}$`) }).first()
+// The bulk actions bar's button, the first with exactly this text (Svelte keeps the spaces
+// around it).
+const bulkButton = (name) => page.locator('button').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first()
 const sorted = (list) => [...list].sort().join(',')
 
 await check('sign in', async () => {
@@ -102,6 +103,24 @@ await check('ternary filter from the filters form', async () => {
   await page.waitForTimeout(300)
   const titles = await column('Title')
   expect(sorted(titles) === 'Article 12,Article 4,Article 8', titles.join(','))
+})
+
+await check('searchable relationship filter searches on the server', async () => {
+  await visit('?perPage=25&sort=title&direction=asc')
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await page.getByRole('combobox', { name: 'Author' }).click()
+  // Type once the select's search input has focus (Svelte moves it there after opening).
+  await page.waitForFunction(() => document.activeElement?.tagName === 'INPUT', null, { timeout: 5000 })
+  const searched = page.waitForResponse((response) => response.url().includes('/_alfakit/schema/options') && response.url().includes('search=bob'))
+  await page.keyboard.type('bob')
+  const response = await searched
+  if (response.status() !== 200) throw new Error(`options: ${response.status()}`)
+  await page.getByRole('option', { name: 'Bob Writer', exact: true }).click({ timeout: 5000 })
+  await page.waitForURL(/filters%5Bauthor%5D%5Bvalue%5D=|filters\[author\]\[value\]=/)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  const authors = await column('Author')
+  expect(authors.length === 5 && authors.every((author) => author === 'Bob Writer'), authors.join(','))
 })
 
 await check('group by status', async () => {

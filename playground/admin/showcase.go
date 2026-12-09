@@ -34,7 +34,20 @@ func (Showcase) Form(s *alfakit.Scope) *alfakit.Form {
 		alfakit.NewSection("Text",
 			alfakit.NewTextInput("title").Required().MaxLength(120).LiveOnBlur().
 				AfterStateUpdated(func(u *alfakit.StateUpdate) { u.Set("slug", slugOf(u.Text())) }),
-			alfakit.NewTextInput("slug").Prefix("/items/").HelperText("Filled from the title."),
+			// Locked while the item is in review; Regenerate shows once there is a title and is
+			// disabled while the slug already follows it.
+			alfakit.NewTextInput("slug").Prefix("/items/").HelperText("Filled from the title.").
+				DisabledWhen(func(s *alfakit.Scope) bool { return s.Get("status") == "review" }).
+				SuffixAction(alfakit.NewAction("regenerate").Label("Regenerate").Icon("arrow-path").Color("gray").
+					HiddenWhen(func(c *alfakit.ActionContext) bool { title, _ := c.Scope.Get("title").(string); return title == "" }).
+					DisabledWhen(func(c *alfakit.ActionContext) bool {
+						title, _ := c.Scope.Get("title").(string)
+						return c.Scope.Get("slug") == slugOf(title)
+					}).
+					Action(func(call *alfakit.ActionCall) (alfakit.ActionResult, error) {
+						call.Notify(alfakit.NewNotification().Success().Title("Regenerated"))
+						return alfakit.ActionResult{}, nil
+					})),
 			alfakit.NewTextInput("email").Email().SuffixIcon("heroicon-o-envelope"),
 			alfakit.NewTextInput("quantity").Numeric().MinValue(0).MaxValue(1000),
 			alfakit.NewTextarea("summary").Rows(3).Autosize().ColumnSpanFull(),
@@ -43,7 +56,12 @@ func (Showcase) Form(s *alfakit.Scope) *alfakit.Form {
 		alfakit.NewSection("Choices",
 			alfakit.NewSelect("category_id").Label("Category").Relationship("category", "name").Searchable().Preload(),
 			alfakit.NewSelect("status").Options(option("draft", "Draft"), option("review", "In review"), option("published", "Published")).Live(),
-			alfakit.NewDateTimePicker("published_at").VisibleWhen(published).RequiredWhen(published),
+			alfakit.NewDateTimePicker("published_at").VisibleWhen(published).RequiredWhen(published).
+				SuffixAction(alfakit.NewAction("now").Label("Now").Icon("clock").Color("gray").
+					Action(func(call *alfakit.ActionCall) (alfakit.ActionResult, error) {
+						call.Notify(alfakit.NewNotification().Success().Title("Now"))
+						return alfakit.ActionResult{}, nil
+					})),
 			alfakit.NewCheckboxList("tags").Options(option("php", "PHP"), option("rust", "Rust"), option("go", "Go")).Columns(3),
 			alfakit.NewRadio("kind").Options(option("article", "Article"), option("video", "Video")).Inline(),
 			alfakit.NewToggleButtons("priority").Options(option("low", "Low"), option("high", "High")).

@@ -13,11 +13,13 @@ import (
 	"go.laravel.com/model"
 
 	"app/models"
+	"app/resources"
 )
 
 // Panel is the /admin panel.
 var Panel = alfakit.NewPanel[models.User]("admin").
 	Brand("AlfaKit Go").
+	RootView(resources.RootView).
 	ErrorPage("Error").
 	Login().
 	Registration(register).
@@ -36,6 +38,7 @@ var Panel = alfakit.NewPanel[models.User]("admin").
 // sign-in page, to show that panels keep their own routes, tokens and navigation.
 var Team = alfakit.NewPanel[models.User]("team").
 	Brand("Team").
+	RootView(resources.RootView).
 	Theme("alfakit").
 	Colors("primary", "#0f766e").
 	ErrorPage("Error").
@@ -65,6 +68,7 @@ func updateProfile(ctx context.Context, user alfakit.PanelUser, data alfakit.Pro
 // are kept in the URL (`?filters[status]=draft`), so a filtered view can be shared.
 var ReportsPanel = alfakit.NewPanel[models.User]("reports").
 	Brand("Reports").
+	RootView(resources.RootView).
 	Login().
 	ErrorPage("Error").
 	Dashboard(alfakit.NewDashboard().Title("Reports").

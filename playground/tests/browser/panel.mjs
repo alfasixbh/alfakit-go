@@ -106,11 +106,24 @@ await check('global search', async () => {
   await page.getByRole('option', { name: /Post 10/ }).first().waitFor({ timeout: 5000 })
   await page.keyboard.press('Escape')
 })
+// Picks a language in the user menu's Language submenu (as AlfaKit's e2e locale spec does):
+// the pointer moves onto the option in steps, as a hand does. Vue's submenu (reka-ui) closes
+// when the pointer jumps from its trigger to an option to the left of it, in right to left.
+const switchLocale = async (lang) => {
+  await page.getByRole('button', { name: /Ada Admin/ }).click()
+  const trigger = page.locator('[role="menuitem"][aria-haspopup="menu"]').first()
+  await trigger.hover()
+  const option = page.getByRole('menuitemradio').filter({ has: page.locator(`[lang="${lang}"]`) })
+  await option.waitFor()
+  const from = await trigger.boundingBox()
+  const to = await option.boundingBox()
+  await page.mouse.move(to.x + to.width / 2, from.y + from.height / 2, { steps: 10 })
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 })
+  await option.click()
+}
 await check('switch to Arabic: right to left, translated', async () => {
   await page.goto(`${base}/admin/posts`)
-  await page.getByRole('button', { name: /Ada Admin/ }).click()
-  await page.getByRole('menuitem', { name: /language|English/i }).first().click()
-  await page.getByRole('menuitemradio', { name: 'العربية' }).click()
+  await switchLocale('ar')
   await page.waitForFunction(() => document.documentElement.dir === 'rtl', null, { timeout: 5000 })
   const p = await props()
   if (p.alfakit.localization.code !== 'ar') throw new Error(p.alfakit.localization.code)
@@ -118,9 +131,7 @@ await check('switch to Arabic: right to left, translated', async () => {
   if (process.env.SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.SCREENSHOT_DIR}/arabic.png` })
 })
 await check('switch back to English', async () => {
-  await page.getByRole('button', { name: /Ada Admin/ }).click()
-  await page.getByRole('menuitem').filter({ hasText: /العربية|اللغة/ }).first().click()
-  await page.getByRole('menuitemradio', { name: 'English' }).click()
+  await switchLocale('en')
   await page.waitForFunction(() => document.documentElement.dir === 'ltr', null, { timeout: 5000 })
 })
 await check('profile: save name', async () => {

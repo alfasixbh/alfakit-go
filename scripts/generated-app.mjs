@@ -1,6 +1,6 @@
 // Walks the panel the generators wrote into a fresh Laravel Go app (scripts/fresh-app.sh):
 // sign-in, the dashboard's widget, the generated resources' list, create, view and edit pages,
-// the relation manager and the custom page.
+// the relation manager, the custom page and a missing record's 404.
 //   node scripts/generated-app.mjs http://127.0.0.1:8310
 // Uses Playwright from the AlfaKit monorepo (PLAYWRIGHT_FROM, default ~/Herd/alfakit/e2e).
 import { createRequire } from 'node:module'
@@ -11,9 +11,11 @@ const { chromium } = require('@playwright/test')
 const browser = await chromium.launch({ channel: 'chrome' })
 const page = await browser.newPage()
 const errors = []
-page.on('response', (response) => response.status() === 404 && console.log('404', response.url()))
+page.on('response', (response) => response.status() === 404 && !response.url().includes('/999999') && console.log('404', response.url()))
 page.on('pageerror', (error) => errors.push(error.message))
-page.on('console', (message) => message.type() === 'error' && !/status of 422/.test(message.text()) && errors.push(message.text()))
+// The missing record's page logs its 404.
+let missing = false
+page.on('console', (message) => message.type() === 'error' && !/status of 422/.test(message.text()) && !(missing && /status of 404/.test(message.text())) && errors.push(message.text()))
 const results = []
 const check = async (name, run) => {
   try {
@@ -129,6 +131,11 @@ await check('the custom page', async () => {
   await page.goto(`${base}/admin/reports`)
   await heading('Reports')
   await page.getByText('Describe the page here.').waitFor({ timeout: 5000 })
+})
+await check('a missing record answers 404', async () => {
+  missing = true
+  const response = await page.goto(`${base}/admin/posts/999999`)
+  if (response.status() !== 404) throw new Error(String(response.status()))
 })
 await check('no page errors', async () => {
   if (errors.length) throw new Error(errors.join(' | '))

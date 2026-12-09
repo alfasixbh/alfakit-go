@@ -85,33 +85,52 @@ func (d *Doctor) Run(ctx context.Context, c *console.Console) error {
 }
 
 func (a *app) checkFrontend(r *report) {
+	renderer := a.detect()
+	r.check(true, passed, fmt.Sprintf("The panels use %s", renderer.pkg()), "")
 	pkg, _ := a.read("package.json")
-	for _, name := range []string{"@alfakit/react", "tw-animate-css"} {
+	var names []string
+	for name := range renderer.packages {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
 		r.check(strings.Contains(pkg, `"`+name+`"`), failure, "package.json requires "+name, "run `laravel alfakit:install`")
 	}
-	r.check(a.exists("node_modules/@alfakit/react/package.json"), failure, "@alfakit/react is installed", "run `npm install`")
+	r.check(a.exists("node_modules/"+renderer.pkg()+"/package.json"), failure, renderer.pkg()+" is installed", "run `npm install`")
 
 	css, _ := a.read("resources/css/alfakit.css")
-	r.check(strings.Contains(css, "@alfakit/react/styles.css") && strings.Contains(css, "tw-animate-css") && strings.Contains(css, "node_modules/@alfakit/react/dist"),
+	styles, dist := renderer.pkg()+"/styles.css", "node_modules/"+renderer.pkg()+"/dist"
+	r.check(strings.Contains(css, styles) && strings.Contains(css, "tw-animate-css") && strings.Contains(css, dist),
 		failure, "resources/css/alfakit.css imports AlfaKit's styles",
-		"it needs `@import 'tw-animate-css';`, `@import '@alfakit/react/styles.css';` and `@source '../../node_modules/@alfakit/react/dist';` (`laravel alfakit:install` writes it)")
+		fmt.Sprintf("it needs `@import 'tw-animate-css';`, `@import '%s';` and `@source '../../%s';` (`laravel alfakit:install` writes it)", styles, dist))
 
-	entry, _ := a.read(Entry)
-	r.check(strings.Contains(entry, "createAlfakit("), failure, Entry+" calls createAlfakit()", "run `laravel alfakit:install`")
-	r.check(strings.Contains(entry, "alfakit.css"), failure, Entry+" imports resources/css/alfakit.css", "add `import '../../css/alfakit.css';`")
+	entry, _ := a.read(renderer.entry)
+	r.check(strings.Contains(entry, "createAlfakit(") && strings.Contains(entry, renderer.pkg()), failure, renderer.entry+" calls createAlfakit() from "+renderer.pkg(), "run `laravel alfakit:install`")
+	r.check(strings.Contains(entry, "alfakit.css"), failure, renderer.entry+" imports resources/css/alfakit.css", "add `import '../../css/alfakit.css';`")
 
 	view, _ := a.read("resources/views/alfakit.html")
-	r.check(strings.Contains(view, Entry) && strings.Contains(view, "{{.Body}}"), failure, "resources/views/alfakit.html loads the panel entry",
-		fmt.Sprintf("the root view must call `{{vite %q}}` and render `{{.Body}}` (`laravel alfakit:install` writes it)", Entry))
+	r.check(strings.Contains(view, `"`+renderer.entry+`"`) && strings.Contains(view, "{{.Body}}"), failure, "resources/views/alfakit.html loads the panel entry",
+		fmt.Sprintf("the root view must call `{{vite %q}}` and render `{{.Body}}` (`laravel alfakit:install` writes it)", renderer.entry))
 
-	vite, ok := a.read("vite.config.ts")
-	if !ok {
-		vite, _ = a.read("vite.config.js")
+	viteFile := a.viteConfig()
+	vite, _ := a.read(viteFile)
+	r.check(strings.Contains(vite, "'"+renderer.entry+"'") || strings.Contains(vite, `"`+renderer.entry+`"`), failure, "Vite builds the panel entry", fmt.Sprintf("add '%s' to the laravel() plugin's `input` in %s", renderer.entry, viteFile))
+	r.check(strings.Contains(vite, renderer.plugin.pkg), failure, fmt.Sprintf("Vite uses %s", renderer.plugin.pkg),
+		fmt.Sprintf("add `%s;` and `%s` to the `plugins` in %s", renderer.plugin.imports, renderer.plugin.call, viteFile))
+	if renderer.name == "svelte" {
+		config, ok := a.read("svelte.config.js")
+		if !ok {
+			config, _ = a.read("svelte.config.mjs")
+		}
+		r.check(strings.Contains(config, "vitePreprocess"), failure, "svelte.config.js preprocesses TypeScript",
+			"@alfakit/svelte's components need `preprocess: vitePreprocess({ script: true })` (`laravel alfakit:install` writes svelte.config.js)")
 	}
-	r.check(strings.Contains(vite, Entry), failure, "Vite builds the panel entry", fmt.Sprintf("add '%s' to the laravel() plugin's `input`", Entry))
 
 	manifest, _ := a.read("public/build/manifest.json")
-	r.check(strings.Contains(manifest, Entry) || a.exists("public/hot"), warning, "The frontend is built", "run `npm run build` (or `npm run dev` while you work)")
+	if !strings.Contains(manifest, renderer.entry) {
+		manifest, _ = a.read("public/build/.vite/manifest.json")
+	}
+	r.check(strings.Contains(manifest, `"`+renderer.entry+`"`) || a.exists("public/hot"), warning, "The frontend is built", "run `npm run build` (or `npm run dev` while you work)")
 }
 
 var tableSourcePattern = regexp.MustCompile(`NewTableSource\("([^"]+)"\)`)

@@ -276,6 +276,22 @@ func TestRelationManagerActions(t *testing.T) {
 	// so attaching it again is refused (422) and one link stays.
 	json.Get(modal(url.Values{"component": {"relationManager:tags"}, "action": {"attach"}})).AssertOK().
 		AssertJSONPath("form.components.0.options", []any{map[string]any{"value": "3", "label": "laravel"}, map[string]any{"value": "1", "label": "php"}})
+	// Its searchable select searches through the options endpoint, which resolves the modal's
+	// form as the action runs (Vue and Svelte search as soon as the select opens).
+	options := func(values url.Values) string {
+		values.Set("token", edit)
+		values.Set("component", "action:relationManager:tags.attach")
+		values.Set("path", "recordId")
+		return "/admin/_alfakit/schema/options?" + values.Encode()
+	}
+	json.Get(options(url.Values{"search": {"lar"}})).AssertOK().
+		AssertJSONPath("options", []any{map[string]any{"value": "3", "label": "laravel"}})
+	json.Get(options(url.Values{"values[]": {"1"}})).AssertOK().AssertJSONPath("labels.1", "php")
+	json.Get(strings.Replace(options(url.Values{}), "tags.attach", "tags.nope", 1)).AssertNotFound()
+	// Its form refreshes there too (live fields in action modals).
+	json.PostJSON("/admin/_alfakit/schema/refresh", map[string]any{"token": edit, "component": "action:relationManager:tags.attach", "path": "recordId", "state": map[string]any{"recordId": "3"}}).
+		AssertOK().AssertJSONPath("state.recordId", "3").AssertJSONPath("components.0.statePath", "recordId")
+	json.Get(strings.Replace(options(url.Values{}), "relationManager%3Atags.attach", "field%3Ax%3A%3Ay.attach", 1)).AssertNotFound()
 	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "attach", "data": map[string]any{}})).
 		AssertUnprocessable().AssertJSONPath("errors.recordId.0", "The tag field is required.")
 	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "attach", "data": map[string]any{"recordId": "1"}})).

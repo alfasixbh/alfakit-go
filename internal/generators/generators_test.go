@@ -123,14 +123,16 @@ func TestInstallWiresAPanelAndIsIdempotent(t *testing.T) {
 	client := newClient(t, dir)
 
 	client.Command("alfakit:install --no-npm").AssertSuccessful().
+		AssertErrorOutputContains("Installing AlfaKit for react").
 		AssertErrorOutputContains("Created admin/admin.go").
 		AssertErrorOutputContains("Updated routes/web.go")
 
-	assertContains(t, "package.json", readFile(t, dir, "package.json"), `"@alfakit/react": "`+AlfakitReactVersion+`",`, `"tw-animate-css": "`+TwAnimateVersion+`",`)
-	assertContains(t, "vite.config.ts", readFile(t, dir, "vite.config.ts"), "input: ['resources/css/app.css', 'resources/js/app.tsx', '"+Entry+"']")
-	assertContains(t, Entry, readFile(t, dir, Entry), "createAlfakit(", "import '../../css/alfakit.css';", "import Error from '../pages/Error';")
+	entry := renderers["react"].entry
+	assertContains(t, "package.json", readFile(t, dir, "package.json"), `"@alfakit/react": "`+AlfakitVersion+`",`, `"tw-animate-css": "`+TwAnimateVersion+`",`)
+	assertContains(t, "vite.config.ts", readFile(t, dir, "vite.config.ts"), "input: ['resources/css/app.css', 'resources/js/app.tsx', '"+entry+"']")
+	assertContains(t, entry, readFile(t, dir, entry), "from '@alfakit/react';", "createAlfakit(", "import '../../css/alfakit.css';", "import Error from '../pages/Error';", "**/*.tsx')")
 	assertContains(t, "alfakit.css", readFile(t, dir, "resources/css/alfakit.css"), "@import '@alfakit/react/styles.css';", "@source '../../node_modules/@alfakit/react/dist';")
-	assertContains(t, "alfakit.html", readFile(t, dir, "resources/views/alfakit.html"), `{{vite "`+Entry+`"}}`, `dir="{{or .Data.dir "ltr"}}"`, "{{csrfToken}}")
+	assertContains(t, "alfakit.html", readFile(t, dir, "resources/views/alfakit.html"), "{{viteReactRefresh}}", `{{vite "`+entry+`"}}`, `dir="{{or .Data.dir "ltr"}}"`, "{{csrfToken}}")
 	assertContains(t, "admin/admin.go", readFile(t, dir, "admin/admin.go"),
 		`alfakit.NewPanel[models.User]("admin")`, `Brand("Acme")`, `RootView("alfakit")`, `ErrorPage("Error")`, "Login()", `"app/models"`)
 	assertContains(t, "models/panel_user.go", readFile(t, dir, "models/panel_user.go"), "func (u *User) PanelUser() alfakit.PanelUser", "func (u User) HasVerifiedEmail() bool")
@@ -142,6 +144,98 @@ func TestInstallWiresAPanelAndIsIdempotent(t *testing.T) {
 	if after := snapshot(t, dir); after != before {
 		t.Error("a second alfakit:install changed files")
 	}
+}
+
+// TestInstallForVueAndSvelte installs each renderer on the React starter (Laravel Go has no
+// Vue or Svelte starter kit): its packages, entry, stylesheet, root view and Vite plugin, and
+// for Svelte svelte.config.js. A second run, without --renderer, detects the renderer and
+// changes nothing.
+func TestInstallForVueAndSvelte(t *testing.T) {
+	for _, name := range []string{"vue", "svelte"} {
+		t.Run(name, func(t *testing.T) {
+			r := renderers[name]
+			dir := newSkeleton(t)
+			// The application's own Error page in this renderer: the panels use it.
+			if err := os.WriteFile(filepath.Join(dir, r.errorPage()), []byte("<!-- Error -->\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			client := newClient(t, dir)
+
+			client.Command("alfakit:install --no-npm --renderer=" + name).AssertSuccessful().
+				AssertErrorOutputContains("Installing AlfaKit for " + name).
+				AssertErrorOutputContains("Created " + r.entry)
+
+			pkg := readFile(t, dir, "package.json")
+			for dependency, version := range r.packages {
+				assertContains(t, "package.json", pkg, `"`+dependency+`": "`+version+`"`)
+			}
+			if strings.Contains(pkg, "@alfakit/react") {
+				t.Error("package.json requires @alfakit/react")
+			}
+			vite := readFile(t, dir, "vite.config.ts")
+			assertContains(t, "vite.config.ts", vite, "'resources/js/app.tsx', '"+r.entry+"']", r.plugin.imports+";", "        react(),\n        "+r.plugin.call+",\n")
+			assertContains(t, r.entry, readFile(t, dir, r.entry),
+				"from '@alfakit/"+name+"';", "import '../../css/alfakit.css';", "import Error from '../pages/Error."+r.extension+"';", "**/*."+r.extension+"')")
+			assertContains(t, "alfakit.css", readFile(t, dir, "resources/css/alfakit.css"), "@import '@alfakit/"+name+"/styles.css';", "@source '../../node_modules/@alfakit/"+name+"/dist';")
+			view := readFile(t, dir, "resources/views/alfakit.html")
+			assertContains(t, "alfakit.html", view, `{{vite "`+r.entry+`"}}`, "{{.Body}}")
+			if strings.Contains(view, "viteReactRefresh") {
+				t.Errorf("the %s root view turns on React Fast Refresh:\n%s", name, view)
+			}
+			if name == "svelte" {
+				assertContains(t, "svelte.config.js", readFile(t, dir, "svelte.config.js"), "vitePreprocess({ script: true })")
+			} else if _, err := os.Stat(filepath.Join(dir, "svelte.config.js")); err == nil {
+				t.Error("wrote svelte.config.js for vue")
+			}
+			assertContains(t, "admin/admin.go", readFile(t, dir, "admin/admin.go"), `ErrorPage("Error")`)
+
+			before := snapshot(t, dir)
+			client.Command("alfakit:install --no-npm").AssertSuccessful().
+				AssertErrorOutputContains("Installing AlfaKit for " + name).
+				AssertErrorOutputMissing("Created").AssertErrorOutputMissing("Updated")
+			if after := snapshot(t, dir); after != before {
+				t.Error("a second alfakit:install changed files")
+			}
+			client.Command("make:alfakit-panel team").AssertSuccessful()
+			assertContains(t, "team/team.go", readFile(t, dir, "team/team.go"), `ErrorPage("Error")`)
+		})
+	}
+}
+
+func TestInstallDetectsTheRendererFromInertia(t *testing.T) {
+	dir := newSkeleton(t)
+	pkg := strings.Replace(readFile(t, dir, "package.json"), `"@inertiajs/react": "^3.8.0",`, `"@inertiajs/svelte": "^3.8.0",`, 1)
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := newClient(t, dir)
+
+	client.Command("alfakit:install --no-npm").AssertSuccessful().AssertErrorOutputContains("Installing AlfaKit for svelte")
+	assertContains(t, "package.json", readFile(t, dir, "package.json"), `"@alfakit/svelte": "`+AlfakitVersion+`"`)
+	// No Error.svelte: the panel has no error page (Error.tsx is React's).
+	if panel := readFile(t, dir, "admin/admin.go"); strings.Contains(panel, "ErrorPage(") {
+		t.Errorf("the panel uses the React Error page:\n%s", panel)
+	}
+	if entry := readFile(t, dir, renderers["svelte"].entry); strings.Contains(entry, "import Error") {
+		t.Errorf("the entry imports an Error page:\n%s", entry)
+	}
+}
+
+func TestInstallSwitchesTheRendererOnlyWithForce(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+
+	client.Command("alfakit:install --no-npm --renderer=vue").AssertFailed().
+		AssertErrorOutputContains("the panels use react").AssertErrorOutputContains("--renderer=vue --force")
+	client.Command("alfakit:install --no-npm --renderer=angular").AssertFailed().AssertErrorOutputContains("`angular` is not a renderer")
+
+	client.Command("alfakit:install --no-npm --renderer=vue --force").AssertSuccessful().
+		AssertErrorOutputContains("resources/js/alfakit/app.tsx is the entry of another renderer")
+	assertContains(t, "alfakit.html", readFile(t, dir, "resources/views/alfakit.html"), `{{vite "resources/js/alfakit/app.ts"}}`)
+	assertContains(t, "alfakit.css", readFile(t, dir, "resources/css/alfakit.css"), "@alfakit/vue/styles.css")
+	// Detected from the root view from now on, though package.json still has @alfakit/react.
+	client.Command("alfakit:install --no-npm").AssertSuccessful().AssertErrorOutputContains("Installing AlfaKit for vue")
 }
 
 // snapshot is every file of dir with its contents, to compare runs.
@@ -375,28 +469,76 @@ func TestDoctor(t *testing.T) {
 	client.Command("make:alfakit-resource Post --generate").AssertSuccessful()
 	// Still missing: node_modules, the build, the users table.
 	client.Command("alfakit:doctor").AssertFailed().
+		AssertErrorOutputContains("The panels use @alfakit/react").
 		AssertErrorOutputContains("@alfakit/react is installed: run `npm install`").
 		AssertErrorOutputContains("The `users` table exists: run `laravel migrate`").
 		AssertErrorOutputContains("The `admin` panel's routes are registered").
 		AssertErrorOutputContains("The `posts` table exists")
 }
 
-// TestGeneratedCodeCompiles runs every generator on a skeleton application and builds and
-// vets it against this module (a replace directive), as a fresh Laravel Go application would.
+func TestDoctorChecksTheRenderer(t *testing.T) {
+	for _, name := range []string{"vue", "svelte"} {
+		t.Run(name, func(t *testing.T) {
+			r := renderers[name]
+			dir := newSkeleton(t)
+			client := newClient(t, dir)
+			client.Command("alfakit:install --no-npm --renderer=" + name).AssertSuccessful()
+
+			result := client.Command("alfakit:doctor").AssertFailed().
+				AssertErrorOutputContains("The panels use @alfakit/" + name).
+				AssertErrorOutputContains("package.json requires " + r.plugin.pkg).
+				AssertErrorOutputContains("Vite uses " + r.plugin.pkg).
+				AssertErrorOutputContains("resources/views/alfakit.html loads the panel entry").
+				AssertErrorOutputContains(r.entry + " calls createAlfakit() from @alfakit/" + name).
+				AssertErrorOutputContains("@alfakit/" + name + " is installed: run `npm install`")
+			if name == "svelte" {
+				result.AssertErrorOutputContains("svelte.config.js preprocesses TypeScript")
+			}
+
+			// Without the framework's plugin and its packages, doctor says how to fix them.
+			vite := strings.Replace(readFile(t, dir, "vite.config.ts"), r.plugin.call+",", "", 1)
+			vite = strings.Replace(vite, r.plugin.imports+";", "", 1)
+			if err := os.WriteFile(filepath.Join(dir, "vite.config.ts"), []byte(vite), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(dir, r.entry)); err != nil {
+				t.Fatal(err)
+			}
+			client.Command("alfakit:doctor").AssertFailed().
+				AssertErrorOutputContains("Vite uses " + r.plugin.pkg + ": add `" + r.plugin.imports + ";`").
+				AssertErrorOutputContains(r.entry + " calls createAlfakit() from @alfakit/" + name + ": run `laravel alfakit:install`")
+		})
+	}
+}
+
+// TestGeneratedCodeCompiles runs every generator on a skeleton application, for each
+// renderer, and builds and vets it against this module (a replace directive), as a fresh
+// Laravel Go application would.
 func TestGeneratedCodeCompiles(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds an application")
 	}
+	for _, name := range []string{"react", "vue", "svelte"} {
+		t.Run(name, func(t *testing.T) { generateAndCompile(t, name) })
+	}
+}
+
+func generateAndCompile(t *testing.T, renderer string) {
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("no go tool")
 	}
 	dir := newSkeleton(t)
+	if renderer != "react" {
+		if err := os.WriteFile(filepath.Join(dir, renderers[renderer].errorPage()), []byte("<!-- Error -->\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	client := newClient(t, dir)
 	if err := createBlogTables(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	client.Command("alfakit:install --no-npm").AssertSuccessful()
+	client.Command("alfakit:install --no-npm --renderer=" + renderer).AssertSuccessful()
 	client.Command("make:alfakit-panel team").AssertSuccessful()
 	client.Command("make:alfakit-resource Post --generate --view").AssertSuccessful()
 	client.Command("make:alfakit-resource Category --generate").AssertSuccessful()

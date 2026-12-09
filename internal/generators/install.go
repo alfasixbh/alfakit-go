@@ -22,8 +22,8 @@ import (
 // Install is `alfakit:install`: the frontend entry, stylesheet and root view, the npm
 // packages, a panel, and the wiring in routes/web.go and models.
 type Install struct {
-	panel, path, brand string
-	force, noNPM       bool
+	panel, path, brand, renderer string
+	force, noNPM                 bool
 }
 
 func (*Install) Name() string { return "alfakit:install" }
@@ -35,6 +35,7 @@ func (i *Install) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&i.panel, "panel", "admin", "The panel's `id`, also its Go package (admin/)")
 	flags.StringVar(&i.path, "path", "", "The panel's URL `path` (default: the id)")
 	flags.StringVar(&i.brand, "brand", "", "The `name` in the panel's sidebar (default: APP_NAME)")
+	flags.StringVar(&i.renderer, "renderer", "", "The `renderer` that draws the panels: react, vue or svelte (default: the one installed, else read from package.json's @inertiajs adapter, else react)")
 	flags.BoolVar(&i.force, "force", false, "Overwrite files that already exist")
 	flags.BoolVar(&i.noNPM, "no-npm", false, "Don't run npm install")
 }
@@ -51,22 +52,31 @@ func (i *Install) run(ctx context.Context, c *console.Console) error {
 	if !a.exists("package.json") {
 		return failf("no package.json in %s: run alfakit:install from a Laravel Go application", a.base)
 	}
-	c.Info("Installing AlfaKit…")
+	r := a.detect()
+	if i.renderer != "" {
+		if r, err = rendererOf(i.renderer); err != nil {
+			return err
+		}
+	}
+	if installed := a.installed(); installed != "" && installed != r.name && !i.force {
+		return failf("the panels use %s (resources/views/alfakit.html loads %s): run `laravel alfakit:install --renderer=%s --force` to switch them to %s", installed, renderers[installed].entry, r.name, r.name)
+	}
+	c.Infof("Installing AlfaKit for %s…", r.name)
 
 	c.Step("Frontend")
-	packagesChanged, err := a.frontend(i.force)
+	packagesChanged, err := a.frontend(r, i.force)
 	if err != nil {
 		return err
 	}
 	switch {
 	case i.noNPM:
 		c.Line("  Skipped npm install (--no-npm).")
-	case packagesChanged || !a.exists("node_modules/@alfakit/react"):
+	case packagesChanged || !a.exists("node_modules/"+r.pkg()):
 		a.npmInstall(ctx)
 	}
 
 	c.Step("Panel")
-	if err := a.makePanel(ctx, i.panel, i.path, brandOf(ctx, i.brand), i.force); err != nil {
+	if err := a.makePanel(ctx, r, i.panel, i.path, brandOf(ctx, i.brand), i.force); err != nil {
 		return err
 	}
 
@@ -123,34 +133,77 @@ func (m *MakePanel) run(ctx context.Context, c *console.Console) error {
 	if err != nil {
 		return err
 	}
-	return a.makePanel(ctx, c.Args[0], m.path, brandOf(ctx, m.brand), m.force)
+	return a.makePanel(ctx, a.detect(), c.Args[0], m.path, brandOf(ctx, m.brand), m.force)
 }
 
-// frontend writes the entry, stylesheet and root view, adds the npm packages and the Vite
-// input. It reports whether package.json changed.
-func (a *app) frontend(force bool) (bool, error) {
-	result, err := a.edit("package.json", addPackages)
+// frontend writes the renderer's entry, stylesheet and root view, adds the npm packages, the
+// Vite input and (for Vue and Svelte) the framework's Vite plugin, and for Svelte
+// svelte.config.js. It reports whether package.json changed.
+func (a *app) frontend(r renderer, force bool) (bool, error) {
+	result, err := a.edit("package.json", func(source string) (string, error) { return addPackages(source, r.packages) })
 	if err != nil {
 		return false, err
 	}
-	data := struct{ ErrorPage bool }{a.exists("resources/js/pages/Error.tsx")}
-	if _, err := a.write(Entry, render("app.tsx.stub", data), force); err != nil {
+	data := struct {
+		ErrorPage       bool
+		Renderer, Entry string
+	}{a.exists(r.errorPage()), r.name, r.entry}
+	if _, err := a.write(r.entry, render("app."+r.name+".stub", data), force); err != nil {
 		return false, err
 	}
-	if _, err := a.write("resources/css/alfakit.css", render("alfakit.css.stub", nil), force); err != nil {
+	if _, err := a.write("resources/css/alfakit.css", render("alfakit.css.stub", data), force); err != nil {
 		return false, err
 	}
-	if _, err := a.write("resources/views/alfakit.html", render("alfakit.html.stub", nil), force); err != nil {
+	if _, err := a.write("resources/views/alfakit.html", render("alfakit.html.stub", data), force); err != nil {
 		return false, err
 	}
-	vite := "vite.config.ts"
-	if !a.exists(vite) && a.exists("vite.config.js") {
-		vite = "vite.config.js"
-	}
-	if _, err := a.edit(vite, addViteInput); err != nil {
+	vite := a.viteConfig()
+	if _, err := a.edit(vite, func(source string) (string, error) { return addViteInput(source, r.entry) }); err != nil {
 		return false, err
+	}
+	if r.name != "react" {
+		if _, err := a.edit(vite, func(source string) (string, error) { return addVitePlugin(source, r.plugin) }); err != nil {
+			return false, err
+		}
+	}
+	if r.name == "svelte" {
+		if err := a.svelteConfig(); err != nil {
+			return false, err
+		}
+	}
+	for _, other := range rendererNames {
+		if entry := renderers[other].entry; entry != r.entry && a.exists(entry) {
+			a.c.Warnf("%s is the entry of another renderer: delete it and its Vite input (the panels now load %s).", entry, r.entry)
+		}
 	}
 	return result == updated, nil
+}
+
+// viteConfig is the application's Vite config file.
+func (a *app) viteConfig() string {
+	for _, name := range []string{"vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs"} {
+		if a.exists(name) {
+			return name
+		}
+	}
+	return "vite.config.ts"
+}
+
+// svelteConfig writes svelte.config.js, which compiles @alfakit/svelte's TypeScript
+// components, or warns when the application's own does not preprocess TypeScript.
+func (a *app) svelteConfig() error {
+	for _, name := range []string{"svelte.config.js", "svelte.config.mjs", "svelte.config.ts"} {
+		if source, ok := a.read(name); ok {
+			if strings.Contains(source, "vitePreprocess") {
+				a.c.Linef("  %s: up to date", name)
+			} else {
+				a.c.Warnf("%s does not use vitePreprocess: @alfakit/svelte's components need `preprocess: vitePreprocess({ script: true })`.", name)
+			}
+			return nil
+		}
+	}
+	_, err := a.write("svelte.config.js", render("svelte.config.js.stub", nil), false)
+	return err
 }
 
 func (a *app) npmInstall(ctx context.Context) {
@@ -166,10 +219,15 @@ func (a *app) npmInstall(ctx context.Context) {
 	a.c.Success("Installed the npm packages")
 }
 
-// addPackages adds @alfakit/react and tw-animate-css to package.json's dependencies,
-// keeping the file's order and indentation.
-func addPackages(source string) (string, error) {
-	hint := errNoAnchor{hint: fmt.Sprintf(`Add "@alfakit/react": %q and "tw-animate-css": %q to its dependencies.`, AlfakitReactVersion, TwAnimateVersion)}
+// addPackages adds the wanted npm packages (name and version) that package.json lacks to its
+// dependencies, keeping the file's order and indentation.
+func addPackages(source string, wanted map[string]string) (string, error) {
+	var names []string
+	for name, version := range wanted {
+		names = append(names, fmt.Sprintf("%q: %q", name, version))
+	}
+	sort.Strings(names)
+	hint := errNoAnchor{hint: fmt.Sprintf("Add %s to its dependencies.", strings.Join(names, ", "))}
 	var parsed struct {
 		Dependencies    map[string]any `json:"dependencies"`
 		DevDependencies map[string]any `json:"devDependencies"`
@@ -177,7 +235,6 @@ func addPackages(source string) (string, error) {
 	if source == "" || json.Unmarshal([]byte(source), &parsed) != nil {
 		return "", hint
 	}
-	wanted := map[string]string{"@alfakit/react": AlfakitReactVersion, "tw-animate-css": TwAnimateVersion}
 	var missing []string
 	for name := range wanted {
 		_, dep := parsed.Dependencies[name]
@@ -238,9 +295,9 @@ func addPackages(source string) (string, error) {
 }
 
 // addViteInput adds the panels' entry to the inputs of laravel-vite-plugin.
-func addViteInput(source string) (string, error) {
-	hint := errNoAnchor{hint: fmt.Sprintf("Add '%s' to the `input` of the laravel() plugin.", Entry)}
-	if strings.Contains(source, Entry) {
+func addViteInput(source, entry string) (string, error) {
+	hint := errNoAnchor{hint: fmt.Sprintf("Add '%s' to the `input` of the laravel() plugin.", entry)}
+	if strings.Contains(source, "'"+entry+"'") || strings.Contains(source, `"`+entry+`"`) {
 		return source, nil
 	}
 	if at := strings.Index(source, "input: ["); at >= 0 {
@@ -263,13 +320,13 @@ func addViteInput(source string) (string, error) {
 		if strings.TrimSpace(inputs) == "" {
 			separator = ""
 		}
-		return source[:at] + inputs + separator + quote + Entry + quote + rest, nil
+		return source[:at] + inputs + separator + quote + entry + quote + rest, nil
 	}
 	for _, quote := range []string{"'", `"`} {
-		for _, entry := range []string{"resources/js/app.tsx", "resources/js/app.ts", "resources/js/app.js"} {
-			single := "input: " + quote + entry + quote
+		for _, app := range []string{"resources/js/app.tsx", "resources/js/app.ts", "resources/js/app.js"} {
+			single := "input: " + quote + app + quote
 			if strings.Contains(source, single) {
-				return strings.Replace(source, single, "input: ["+quote+entry+quote+", "+quote+Entry+quote+"]", 1), nil
+				return strings.Replace(source, single, "input: ["+quote+app+quote+", "+quote+entry+quote+"]", 1), nil
 			}
 		}
 	}
@@ -277,7 +334,7 @@ func addViteInput(source string) (string, error) {
 }
 
 // makePanel writes the panel's package and wires it: routes/web.go and models/panel_user.go.
-func (a *app) makePanel(ctx context.Context, id, path, brand string, force bool) error {
+func (a *app) makePanel(ctx context.Context, r renderer, id, path, brand string, force bool) error {
 	if !panelIDPattern.MatchString(id) || isReserved(id) {
 		return failf("`%s` can't be a panel id: use lower-case letters and digits, starting with a letter, and not one of the application's own packages", id)
 	}
@@ -297,7 +354,7 @@ func (a *app) makePanel(ctx context.Context, id, path, brand string, force bool)
 		data := struct {
 			ID, Path, Brand, Module string
 			ErrorPage               bool
-		}{id, path, brand, a.module, a.exists("resources/js/pages/Error.tsx")}
+		}{id, path, brand, a.module, a.exists(r.errorPage())}
 		if _, err := a.write(file, render("panel.go.stub", data), force); err != nil {
 			return err
 		}

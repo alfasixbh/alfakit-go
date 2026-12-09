@@ -1,11 +1,11 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@alfakit/react/styles.css';
+@import '@alfakit/[[.Renderer]]/styles.css';
 
 /*
  * Scan AlfaKit's compiled components and your own panel components.
  */
-@source '../../node_modules/@alfakit/react/dist';
+@source '../../node_modules/@alfakit/[[.Renderer]]/dist';
 @source '../js/alfakit';
 
 /*

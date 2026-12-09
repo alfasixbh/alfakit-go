@@ -338,6 +338,22 @@ func (f *fieldBase[T]) HintAction(actions ...*Action) T {
 	return f.self
 }
 
+// fieldActioned is a field with prefix, suffix or hint actions.
+type fieldActioned interface {
+	fieldActions() []ActionItem
+}
+
+// fieldActions are the field's prefix, suffix and hint actions.
+func (f *fieldBase[T]) fieldActions() []ActionItem {
+	var items []ActionItem
+	for _, actions := range [][]*Action{f.prefixActions, f.suffixActions, f.hintActions} {
+		for _, action := range actions {
+			items = append(items, action)
+		}
+	}
+	return items
+}
+
 // Name is the field's name.
 func (f *fieldBase[T]) Name() string { return f.name }
 

@@ -20,6 +20,17 @@ release (v0.2, v0.3) may change the API.
   MySQL, MariaDB or PostgreSQL.
 - `StripTags` and `StripTagsState` (PHP `trim(strip_tags(…))`), which generated tables use to
   list rich text as plain text.
+- Vue and Svelte renderers: `alfakit:install --renderer=react|vue|svelte` sets up
+  `@alfakit/vue` or `@alfakit/svelte` beside the React starter (the framework, its Inertia
+  adapter and Vite plugin, the entry `resources/js/alfakit/app.ts`, the root view and
+  stylesheet, and for Svelte `svelte.config.js`). Without the flag the installer keeps the
+  installed renderer, else reads it from package.json (`@inertiajs/vue3`, `@inertiajs/svelte`),
+  else uses React; switching renderers needs `--force`. `make:alfakit-panel` and the panel stub
+  use the renderer's own `Error` page. `alfakit:doctor` checks the chosen renderer's setup.
+- The playground builds a React, a Vue and a Svelte entry, picked with `ALFAKIT_RENDERER`;
+  `scripts/browser.sh <renderer> [port]` runs every browser walkthrough against one renderer,
+  CI runs them for all three, and `scripts/fresh-app.sh` takes the renderer as a third
+  argument.
 
 ### Changed
 
@@ -42,6 +53,29 @@ release (v0.2, v0.3) may change the API.
   a case-sensitive collation (`lower()`), as table search already did.
 - `--generate` reads MariaDB's JSON columns as JSON: MariaDB reports them as `longtext`
   with a `json_valid` check.
+- The options endpoint (`_alfakit/schema/options`) serves the modal form of an action
+  (`action:{owner}.{name}`, as PHP's `ResolvesSchemas`), so a searchable select in an action's
+  modal, such as Attach's record select, searches and labels its options instead of answering
+  404. The renderers search as soon as the select opens; Vue and Svelte did so within the
+  playground's walkthroughs.
+- Live fields in action modals: `_alfakit/schema/refresh` serves the modal form of an action
+  (`action:{owner}.{name}`) as well as the create and edit page forms, so `Live()` fields and
+  `AfterStateUpdated` work inside a modal.
+- Field actions (prefix, suffix and hint actions) run: the action endpoints find them from
+  `field:{schema}::{key}` with the owning form's state (`state`) and answer with JSON (status,
+  result, the owning form, the notifications sent) as PHP's `HandlesFieldActions` does; their
+  modal opens; and the schema endpoints, given the owning form's state as `ownerState`,
+  serve their modal forms (`action:field:{schema}::{key}.{name}`), as PHP's `ResolvesSchemas`
+  does: a hidden field is not found (404); a disabled field, or a hidden, unauthorised or
+  disabled action, is refused (403).
+- `schema/refresh` keeps what `AfterStateUpdated` sets on a read-only or disabled field, as PHP
+  does; the rebuilt form used to put the server's value back.
+- The options endpoint serves a table's filters form (`table.filters`,
+  `relationManager:{name}.filters`): a `Searchable()` select filter searches and labels its
+  options instead of answering 404 (like PHP, a searchable relationship filter without
+  `Preload()` sends no options with the table and searches the server); the dashboard's filters form (`form`, or `action:filter`
+  in a slide-over) is served too. Table widgets' filters and nested resources' forms and
+  lists are not served yet.
 
 ## [0.1.1] - 2026-12-09
 
