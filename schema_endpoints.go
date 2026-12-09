@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 
 	"go.laravel.com/web"
 )
@@ -72,6 +73,51 @@ func (p *Panel) schemaPageForm(r *web.Request, token, component string, sent map
 	return req.resource, scope, form, nil
 }
 
+// schemaActionForm is the modal form of the action `action:{owner}.{name}` names (PHP
+// ResolvesSchemas), resolved as when it runs (the request's record, `records` and `bulk`), for
+// the browser's state: a searchable select in an action's modal searches its options here.
+// Field actions (`action:field:…`) are not served.
+func (p *Panel) schemaActionForm(r *web.Request, component string, sent map[string]any) (*Scope, *Form, *web.Response) {
+	params := paramsFrom(parseQuery(r.URL.RawQuery))
+	params.component, params.action = "page", component
+	if dot := strings.LastIndexByte(component, '.'); dot >= 0 {
+		params.component, params.action = component[:dot], component[dot+1:]
+	}
+	if strings.HasPrefix(params.component, "field:") || strings.HasPrefix(params.component, "widget:") {
+		return nil, nil, web.Abortf(http.StatusNotFound, "Schema [action:%s] not found.", component)
+	}
+	c, _, fail := p.openContext(r, params.token)
+	if fail != nil {
+		return nil, nil, fail
+	}
+	if p.users.current(r) == nil {
+		return nil, nil, web.Abort(http.StatusUnauthorized)
+	}
+	found, fail := p.locate(r, c, params)
+	if fail != nil {
+		return nil, nil, fail
+	}
+	action := found.chain[len(found.chain)-1]
+	context := action.contextFor(found.context.WithArguments(action.arguments))
+	// As when it runs: hidden, unauthorised or disabled actions expose neither their form
+	// nor its options.
+	if !action.IsVisible(context) || !action.IsAuthorized(context) || action.IsDisabled(context) || !ancestorsAllow(found.chain, context) {
+		return nil, nil, web.Abort(http.StatusForbidden)
+	}
+	form := action.resolveForm(context)
+	if form == nil {
+		return nil, nil, web.Abortf(http.StatusNotFound, "Schema [action:%s] not found.", component)
+	}
+	scope := context.Scope
+	if context.Record != nil {
+		scope = scope.WithRecord(context.Record)
+	}
+	if sent == nil {
+		sent = map[string]any{}
+	}
+	return scope.WithState(sent), form, nil
+}
+
 // buildForState builds the form for the sent state: read-only and disabled fields (and
 // fields the browser does not have yet) keep the server's value.
 func buildForState(resource Resource, s *Scope, sent map[string]any) (*Scope, *Form) {
@@ -131,7 +177,16 @@ func (p *Panel) schemaOptions(r *web.Request) *web.Response {
 	if text := query.Get("state"); text != "" {
 		_ = json.Unmarshal([]byte(text), &sent)
 	}
-	_, scope, form, fail := p.schemaPageForm(r, query.Get("token"), query.Get("component"), sent)
+	var (
+		scope *Scope
+		form  *Form
+		fail  *web.Response
+	)
+	if owner, ok := strings.CutPrefix(query.Get("component"), "action:"); ok {
+		scope, form, fail = p.schemaActionForm(r, owner, sent)
+	} else {
+		_, scope, form, fail = p.schemaPageForm(r, query.Get("token"), query.Get("component"), sent)
+	}
 	if fail != nil {
 		return fail
 	}

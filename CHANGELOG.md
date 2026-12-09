@@ -22,6 +22,15 @@ release (v0.2, v0.3) may change the API.
   CI runs them for all three, and `scripts/fresh-app.sh` takes the renderer as a third
   argument.
 
+### Fixed
+
+- The options endpoint (`_alfakit/schema/options`) serves the modal form of an action
+  (`action:{owner}.{name}`, as PHP's `ResolvesSchemas`), so a searchable select in an action's
+  modal, such as Attach's record select, searches and labels its options instead of answering
+  404. The renderers search as soon as the select opens; Vue and Svelte did so within the
+  playground's walkthroughs. Field actions (`action:field:…`) and `schema/refresh` for action
+  forms are not served yet.
+
 ## [0.1.1] - 2026-12-09
 
 The fixes of AlfaKit 0.2.15 that apply to the Go port.
