@@ -1,0 +1,21 @@
+package models
+
+import alfakit "github.com/alfasixbh/alfakit-go"
+
+// PanelUser is how AlfaKit's panels show the user.
+func (u *User) PanelUser() alfakit.PanelUser {
+	return alfakit.PanelUser{Key: u.ID, Name: u.Name, Email: u.Email}
+}
+[[- if .Verification]]
+
+// HasVerifiedEmail and EmailForVerification let a panel with EmailVerification() ask the user
+// to verify their email address (Laravel Go's auth.MustVerifyEmail).
+func (u User) HasVerifiedEmail() bool {
+	return u.EmailVerifiedAt != nil
+}
+
+// EmailForVerification is the address verification links are sent to.
+func (u User) EmailForVerification() string {
+	return u.Email
+}
+[[- end]]

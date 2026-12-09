@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="{{or .Data.lang "en"}}" dir="{{or .Data.dir "ltr"}}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="csrf-token" content="{{csrfToken}}">
+        {{viteReactRefresh}}
+        {{vite "resources/js/alfakit/app.tsx"}}
+        {{.Head}}
+    </head>
+    <body class="antialiased">
+        {{.Body}}
+    </body>
+</html>

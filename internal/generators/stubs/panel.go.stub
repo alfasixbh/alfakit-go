@@ -1,0 +1,21 @@
+// Package [[.ID]] is the /[[.Path]] panel, built with AlfaKit for Laravel Go. Add a resource
+// with `laravel make:alfakit-resource Post --generate --panel=[[.ID]]`.
+package [[.ID]]
+
+import (
+	alfakit "github.com/alfasixbh/alfakit-go"
+
+	"[[.Module]]/models"
+)
+
+// Panel is the /[[.Path]] panel; routes/web.go registers its routes.
+var Panel = alfakit.NewPanel[models.User]([[printf "%q" .ID]]).
+[[- if ne .Path .ID]]
+	Path([[printf "%q" .Path]]).
+[[- end]]
+	Brand([[printf "%q" .Brand]]).
+	RootView("alfakit").
+[[- if .ErrorPage]]
+	ErrorPage("Error").
+[[- end]]
+	Login()

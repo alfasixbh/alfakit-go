@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Proves the generators on a fresh Laravel Go application: `laravel new --go`, AlfaKit from this
+# checkout (a replace directive), alfakit:install, a migration with one column of each kind,
+# every make:alfakit-* command, alfakit:doctor, then the panel in Chrome
+# (scripts/generated-app.mjs).
+#
+#   scripts/fresh-app.sh [directory] [port]
+#
+# Needs Go 1.27, the laravel CLI (~/.laravel/bin), npm and Playwright (see generated-app.mjs).
+# The application uses SQLite. It stops the server it starts.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+target="${1:-$(mktemp -d)/fresh-app}"
+port="${2:-8310}"
+laravel="${LARAVEL:-$HOME/.laravel/bin/laravel}"
+
+mkdir -p "$(dirname "$target")"
+cd "$(dirname "$target")"
+"$laravel" new "$(basename "$target")" --go < /dev/null
+cd "$target"
+
+# SQLite instead of the starter's PostgreSQL.
+sed -i.bak 's#go.laravel.com/db/postgres#go.laravel.com/db/sqlite#; s#postgres.Driver#sqlite.Driver#' bootstrap/app.go
+sed -i.bak 's#^DATABASE_URL=.*#DATABASE_URL=sqlite:storage/database.sqlite#' .env
+rm -f bootstrap/app.go.bak .env.bak
+
+# AlfaKit's package, as the README says: go get, then Packages in bootstrap/app.go.
+go mod edit -require=github.com/alfasixbh/alfakit-go@v0.0.0 -replace=github.com/alfasixbh/alfakit-go="$root"
+perl -0pi -e 's#import \(\n\tlaravel "go.laravel.com"#import (\n\talfakit "github.com/alfasixbh/alfakit-go"\n\tlaravel "go.laravel.com"#; s#return laravel.Options\{\n#return laravel.Options{\n\t\tPackages: []laravel.Package{alfakit.Package()},\n\n#' bootstrap/app.go
+go mod tidy
+go build -o app .
+
+./app alfakit:install < /dev/null
+
+cat > database/migrations/2026_12_09_000000_create_blog_tables.go <<'EOF'
+package migrations
+
+import (
+	"context"
+
+	"go.laravel.com/schema"
+)
+
+func createBlogTables(ctx context.Context) error {
+	if err := schema.Create(ctx, "categories", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name")
+		table.Timestamps()
+	}); err != nil {
+		return err
+	}
+	if err := schema.Create(ctx, "posts", func(table *schema.Blueprint) {
+		table.ID()
+		table.ForeignID("category_id").Nullable().Constrained()
+		table.String("title")
+		table.Text("body").Nullable()
+		table.Text("summary").Nullable()
+		table.JSON("metadata").Nullable()
+		table.Date("published_on").Nullable()
+		table.DateTime("published_at").Nullable()
+		table.Time("reminder").Nullable()
+		table.Integer("views").Default(0)
+		table.Decimal("price", 8, 2).Nullable()
+		table.Boolean("is_featured").Default(false)
+		table.String("contact_email").Nullable()
+		table.String("website_url").Nullable()
+		table.String("cover_image").Nullable()
+		table.String("accent_color").Nullable()
+		table.Timestamps()
+		table.SoftDeletes()
+	}); err != nil {
+		return err
+	}
+	return schema.Create(ctx, "comments", func(table *schema.Blueprint) {
+		table.ID()
+		table.ForeignID("post_id").Constrained()
+		table.Text("body")
+		table.String("author_name")
+		table.Timestamps()
+	})
+}
+EOF
+perl -0pi -e 's#(\{Name: "0001_01_01_000002_create_jobs_table", Run: createJobsTable\},)#$1\n\t{Name: "2026_12_09_000000_create_blog_tables", Run: createBlogTables},#' database/migrations/migrations.go
+go build -o app .
+./app migrate < /dev/null
+ALFAKIT_USER_PASSWORD=password ./app make:alfakit-user --name="Ada Admin" --email=admin@example.com < /dev/null
+
+./app make:alfakit-resource Post --generate --view < /dev/null
+./app make:alfakit-resource Category --generate < /dev/null
+./app make:alfakit-relation-manager Post comments < /dev/null
+./app make:alfakit-page Reports < /dev/null
+./app make:alfakit-widget StatsOverview < /dev/null
+
+gofmt -l . | grep -v node_modules && { echo "generated code is not gofmt-formatted"; exit 1; } || true
+go vet ./...
+go build -o app .
+npm run build > /dev/null
+./app alfakit:doctor --strict < /dev/null
+
+./app serve --host 127.0.0.1 --port "$port" > storage/logs/serve.log 2>&1 &
+server=$!
+trap 'kill $server 2>/dev/null || true' EXIT
+for _ in $(seq 1 50); do curl -fs "http://127.0.0.1:$port/up" > /dev/null && break || sleep 0.2; done
+node "$root/scripts/generated-app.mjs" "http://127.0.0.1:$port"

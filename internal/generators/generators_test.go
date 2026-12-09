@@ -1,0 +1,410 @@
+package generators
+
+import (
+	"context"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/schema"
+)
+
+// newSkeleton copies testdata/app (a Laravel Go application before AlfaKit: go.mod, the User
+// model, the web routes, package.json, vite.config.ts and the Error page) to a temp
+// directory.
+func newSkeleton(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	err := filepath.WalkDir("testdata/app", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		relative, _ := filepath.Rel("testdata/app", path)
+		relative = strings.TrimSuffix(relative, ".txt")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dir, relative)
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// newClient runs AlfaKit's commands in the application at dir, with an in-memory database.
+func newClient(t *testing.T, dir string) *laraveltest.Client {
+	t.Helper()
+	return laraveltest.New(t, laravel.Options{
+		Drivers:  []db.Driver{sqlite.Driver},
+		Packages: []laravel.Package{Package{}},
+	}, laraveltest.Env(map[string]string{
+		"APP_BASE_PATH": dir,
+		"APP_NAME":      "Acme",
+		"DATABASE_URL":  "sqlite::memory:",
+	}))
+}
+
+func readFile(t *testing.T, dir, relative string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, relative))
+	if err != nil {
+		t.Fatalf("%s: %v", relative, err)
+	}
+	return string(data)
+}
+
+func assertContains(t *testing.T, file, source string, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(source, part) {
+			t.Errorf("%s does not contain %q:\n%s", file, part, source)
+		}
+	}
+}
+
+// createBlogTables makes categories, posts (one column of each kind --generate maps) and
+// comments.
+func createBlogTables(ctx context.Context) error {
+	if err := schema.Create(ctx, "categories", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name")
+		table.Timestamps()
+	}); err != nil {
+		return err
+	}
+	if err := schema.Create(ctx, "posts", func(table *schema.Blueprint) {
+		table.ID()
+		table.ForeignID("category_id").Nullable().Constrained()
+		table.String("title")
+		table.Text("body").Nullable()
+		table.Text("summary").Nullable()
+		table.JSON("metadata").Nullable()
+		table.Date("published_on").Nullable()
+		table.DateTime("published_at").Nullable()
+		table.Time("reminder").Nullable()
+		table.Integer("views").Default(0)
+		table.Decimal("price", 8, 2).Nullable()
+		table.Boolean("is_featured").Default(false)
+		table.String("contact_email").Nullable()
+		table.String("website_url").Nullable()
+		table.String("cover_image").Nullable()
+		table.String("accent_color").Nullable()
+		table.Timestamps()
+		table.SoftDeletes()
+	}); err != nil {
+		return err
+	}
+	return schema.Create(ctx, "comments", func(table *schema.Blueprint) {
+		table.ID()
+		table.ForeignID("post_id").Constrained()
+		table.Text("body")
+		table.String("author_name")
+		table.Timestamps()
+	})
+}
+
+func TestInstallWiresAPanelAndIsIdempotent(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+
+	client.Command("alfakit:install --no-npm").AssertSuccessful().
+		AssertErrorOutputContains("Created admin/admin.go").
+		AssertErrorOutputContains("Updated routes/web.go")
+
+	assertContains(t, "package.json", readFile(t, dir, "package.json"), `"@alfakit/react": "`+AlfakitReactVersion+`",`, `"tw-animate-css": "`+TwAnimateVersion+`",`)
+	assertContains(t, "vite.config.ts", readFile(t, dir, "vite.config.ts"), "input: ['resources/css/app.css', 'resources/js/app.tsx', '"+Entry+"']")
+	assertContains(t, Entry, readFile(t, dir, Entry), "createAlfakit(", "import '../../css/alfakit.css';", "import Error from '../pages/Error';")
+	assertContains(t, "alfakit.css", readFile(t, dir, "resources/css/alfakit.css"), "@import '@alfakit/react/styles.css';", "@source '../../node_modules/@alfakit/react/dist';")
+	assertContains(t, "alfakit.html", readFile(t, dir, "resources/views/alfakit.html"), `{{vite "`+Entry+`"}}`, `dir="{{or .Data.dir "ltr"}}"`, "{{csrfToken}}")
+	assertContains(t, "admin/admin.go", readFile(t, dir, "admin/admin.go"),
+		`alfakit.NewPanel[models.User]("admin")`, `Brand("Acme")`, `RootView("alfakit")`, `ErrorPage("Error")`, "Login()", `"app/models"`)
+	assertContains(t, "models/panel_user.go", readFile(t, dir, "models/panel_user.go"), "func (u *User) PanelUser() alfakit.PanelUser", "func (u User) HasVerifiedEmail() bool")
+	assertContains(t, "routes/web.go", readFile(t, dir, "routes/web.go"), `"app/admin"`, "admin.Panel.Routes(route)\n\n\troute.Fallback(")
+
+	before := snapshot(t, dir)
+	client.Command("alfakit:install --no-npm").AssertSuccessful().
+		AssertErrorOutputMissing("Created").AssertErrorOutputMissing("Updated")
+	if after := snapshot(t, dir); after != before {
+		t.Error("a second alfakit:install changed files")
+	}
+}
+
+// snapshot is every file of dir with its contents, to compare runs.
+func snapshot(t *testing.T, dir string) string {
+	t.Helper()
+	var out strings.Builder
+	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			data, _ := os.ReadFile(path)
+			out.WriteString(path + "\n" + string(data) + "\n")
+		}
+		return nil
+	})
+	return out.String()
+}
+
+func TestInstallRefusesBadPanelIDs(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+
+	client.Command("alfakit:install --no-npm --panel=models").AssertFailed().AssertErrorOutputContains("can't be a panel id")
+	client.Command("make:alfakit-panel Team").AssertFailed().AssertErrorOutputContains("can't be a panel id")
+}
+
+func TestMakePanelAddsASecondPanel(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+
+	client.Command("make:alfakit-panel team --path=staff --brand=Staff").AssertSuccessful()
+	assertContains(t, "team/team.go", readFile(t, dir, "team/team.go"), `NewPanel[models.User]("team")`, `Path("staff")`, `Brand("Staff")`)
+	assertContains(t, "routes/web.go", readFile(t, dir, "routes/web.go"), "admin.Panel.Routes(route)", "team.Panel.Routes(route)", `"app/team"`)
+}
+
+func TestMakeCommandsNeedAPanel(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+
+	client.Command("make:alfakit-resource Post").AssertFailed().AssertErrorOutputContains("No panel `admin` in admin/")
+	client.Command("make:alfakit-page Reports").AssertFailed()
+	client.Command("make:alfakit-widget Stats").AssertFailed()
+	client.Command("make:alfakit-resource 1Post").AssertFailed().AssertErrorOutputContains("can't be a resource name")
+}
+
+func TestMakeResourceGeneratesFromTheTable(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+	if err := createBlogTables(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+
+	client.Command("make:alfakit-resource Post --generate --view").AssertSuccessful().
+		AssertOutputContains("relation category (categories.name)")
+	resource := readFile(t, dir, "admin/post_resource.go")
+	assertContains(t, "admin/post_resource.go", resource,
+		`var postSource = alfakit.NewTableSource("posts").`,
+		`BelongsTo("category", "categories", "category_id", "name").`,
+		"SoftDeletes()",
+		`func (PostResource) RecordTitleAttribute() string { return "title" }`,
+		`alfakit.NewSelect("category_id").Relationship("category", "name").Searchable(),`,
+		`alfakit.NewTextInput("title").Required(),`,
+		`alfakit.NewRichEditor("body").ColumnSpanFull(),`,
+		`alfakit.NewTextarea("summary").ColumnSpanFull(),`,
+		`alfakit.NewDatePicker("published_on"),`,
+		`alfakit.NewDateTimePicker("published_at"),`,
+		`alfakit.NewTimePicker("reminder"),`,
+		`alfakit.NewTextInput("views").Integer(),`,
+		`alfakit.NewTextInput("price").Numeric(),`,
+		`alfakit.NewToggle("is_featured"),`,
+		`alfakit.NewTextInput("contact_email").Email(),`,
+		`alfakit.NewTextInput("website_url").URL(),`,
+		`alfakit.NewColorPicker("accent_color"),`,
+		`alfakit.NewTextColumn("category.name").Label("Category").Sortable(),`,
+		`alfakit.NewIconColumn("is_featured").Boolean(),`,
+		`alfakit.NewImageColumn("cover_image"),`,
+		`Filters(alfakit.NewTrashedFilter())`,
+		`func (PostResource) Infolist(s *alfakit.Scope) *alfakit.Infolist {`,
+		`alfakit.NewTextEntry("body").HTML().ColumnSpanFull(),`,
+	)
+	if strings.Contains(resource, `"deleted_at"`) || strings.Contains(resource, `NewTextInput("id")`) {
+		t.Errorf("the resource has deleted_at or id fields:\n%s", resource)
+	}
+	assertContains(t, "admin/admin.go", readFile(t, dir, "admin/admin.go"), "Resource(PostResource{})")
+
+	// Again: nothing changes; with another name: registered once each.
+	client.Command("make:alfakit-resource Post --generate --view").AssertSuccessful().AssertOutputContains("admin/post_resource.go: up to date")
+	client.Command("make:alfakit-resource Category --generate").AssertSuccessful()
+	panel := readFile(t, dir, "admin/admin.go")
+	if strings.Count(panel, "PostResource{}") != 1 || strings.Count(panel, "CategoryResource{}") != 1 {
+		t.Errorf("resources registered more than once:\n%s", panel)
+	}
+
+	client.Command("make:alfakit-resource Missing --generate").AssertFailed().AssertErrorOutputContains("the table `missings` doesn't exist")
+}
+
+func TestMakeResourceWithoutATable(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+
+	client.Command("make:alfakit-resource BlogPostResource --soft-deletes").AssertSuccessful()
+	assertContains(t, "admin/blog_post_resource.go", readFile(t, dir, "admin/blog_post_resource.go"),
+		"type BlogPostResource struct{}", `alfakit.NewTableSource("blog_posts").`, `return "blog-posts"`, `return "blog post"`, "SoftDeletes()", "// alfakit.NewTextInput(\"name\").Required(),")
+}
+
+func TestMakeResourceRefusesAClash(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+	if err := os.WriteFile(filepath.Join(dir, "admin/mine.go"), []byte("package admin\n\nvar postSource = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Command("make:alfakit-resource Post").AssertFailed().AssertErrorOutputContains("admin/mine.go already declares `postSource`")
+}
+
+func TestNestedResourceAndRelationManager(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+	if err := createBlogTables(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+	client.Command("make:alfakit-resource Post --generate").AssertSuccessful()
+
+	client.Command("make:alfakit-relation-manager Post comments").AssertSuccessful()
+	manager := readFile(t, dir, "admin/post_comments_relation_manager.go")
+	assertContains(t, "the manager", manager,
+		"func postCommentsRelationManager() *alfakit.RelationManager {",
+		`alfakit.NewRelationManager("comments").ModelLabels("comment", "comments")`,
+		`alfakit.NewTextInput("author_name").Required(),`,
+		"func (PostResource) Relations() []*alfakit.RelationManager {")
+	if strings.Contains(manager, `"post_id"`) {
+		t.Errorf("the manager has the foreign key as a field:\n%s", manager)
+	}
+	assertContains(t, "post_resource.go", readFile(t, dir, "admin/post_resource.go"), `HasMany("comments", alfakit.NewTableSource("comments"), "post_id")`)
+	client.Command("make:alfakit-relation-manager Post comments").AssertSuccessful()
+	if strings.Count(readFile(t, dir, "admin/post_resource.go"), "HasMany(") != 1 {
+		t.Error("the relationship was declared twice")
+	}
+
+	client.Command("make:alfakit-resource Comment --generate --nested=Post").AssertSuccessful()
+	nested := readFile(t, dir, "admin/comment_resource.go")
+	assertContains(t, "comment_resource.go", nested, `alfakit.ParentResource{Resource: "posts", Relationship: "comments"}`)
+	if strings.Contains(nested, `NewSelect("post_id")`) {
+		t.Errorf("the nested resource has its parent's key as a field:\n%s", nested)
+	}
+
+	client.Command("make:alfakit-relation-manager Missing comments").AssertFailed().AssertErrorOutputContains("no MissingResource in admin/")
+}
+
+func TestMakePageAndWidget(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+
+	client.Command("make:alfakit-page MonthlyReports").AssertSuccessful()
+	assertContains(t, "page", readFile(t, dir, "admin/monthly_reports_page.go"), "type MonthlyReportsPage struct{}", `return "monthly-reports"`, `return "Monthly Reports"`)
+	client.Command("make:alfakit-widget StatsOverviewWidget").AssertSuccessful()
+	assertContains(t, "widget", readFile(t, dir, "admin/stats_overview_widget.go"), "func statsOverviewWidget() *alfakit.StatsOverviewWidget {", `NewStatsOverviewWidget("stats-overview")`)
+	assertContains(t, "admin/admin.go", readFile(t, dir, "admin/admin.go"), "Page(MonthlyReportsPage{})", "Dashboard(alfakit.NewDashboard().Widgets(statsOverviewWidget()))")
+
+	// A second widget: the panel has a dashboard now, so the command says where to add it.
+	client.Command("make:alfakit-widget Sales").AssertSuccessful().AssertOutputContains("add salesWidget() to its Widgets")
+}
+
+func TestMakeUser(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+	ctx := client.Context()
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+	if err := schema.Create(ctx, "users", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name")
+		table.String("email").Unique()
+		table.Timestamp("email_verified_at").Nullable()
+		table.String("password")
+		table.Timestamps()
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Command("make:alfakit-user --name=Ada --email=ada@example.com --password=secret").AssertSuccessful().
+		AssertErrorOutputContains("User ada@example.com created.").AssertOutputContains("Sign in at /admin/login.")
+	client.AssertDatabaseHas("users", db.Values{"name": "Ada", "email": "ada@example.com"})
+	var row struct {
+		Password        string  `db:"password"`
+		EmailVerifiedAt *string `db:"email_verified_at"`
+	}
+	if err := db.Table("users").Select("password", "email_verified_at").WhereEq("email", "ada@example.com").FirstInto(ctx, &row); err != nil {
+		t.Fatal(err)
+	}
+	if row.Password == "secret" || row.Password == "" || row.EmailVerifiedAt == nil {
+		t.Errorf("the password is not hashed or the email is not verified: %+v", row)
+	}
+
+	client.Command("make:alfakit-user --name=Ada --email=ada@example.com --password=x").AssertFailed().AssertErrorOutputContains("already exists")
+	client.Command("make:alfakit-user --name=Bob --email=nope --password=x").AssertFailed()
+	client.Command("make:alfakit-user",
+		laraveltest.Answer("Name", "Grace"),
+		laraveltest.Answer("Email address", "grace@example.com"),
+		laraveltest.Answer("Password", "secret"),
+	).AssertSuccessful()
+	client.AssertDatabaseHas("users", db.Values{"email": "grace@example.com"})
+}
+
+func TestDoctor(t *testing.T) {
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+
+	client.Command("alfakit:doctor").AssertFailed().AssertErrorOutputContains("A panel exists: run `laravel alfakit:install`")
+
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+	if err := createBlogTables(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("make:alfakit-resource Post --generate").AssertSuccessful()
+	// Still missing: node_modules, the build, the users table.
+	client.Command("alfakit:doctor").AssertFailed().
+		AssertErrorOutputContains("@alfakit/react is installed: run `npm install`").
+		AssertErrorOutputContains("The `users` table exists: run `laravel migrate`").
+		AssertErrorOutputContains("The `admin` panel's routes are registered").
+		AssertErrorOutputContains("The `posts` table exists")
+}
+
+// TestGeneratedCodeCompiles runs every generator on a skeleton application and builds and
+// vets it against this module (a replace directive), as a fresh Laravel Go application would.
+func TestGeneratedCodeCompiles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds an application")
+	}
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("no go tool")
+	}
+	dir := newSkeleton(t)
+	client := newClient(t, dir)
+	if err := createBlogTables(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+	client.Command("make:alfakit-panel team").AssertSuccessful()
+	client.Command("make:alfakit-resource Post --generate --view").AssertSuccessful()
+	client.Command("make:alfakit-resource Category --generate").AssertSuccessful()
+	client.Command("make:alfakit-resource Comment --generate --nested=Post --panel=team").AssertSuccessful()
+	client.Command("make:alfakit-resource Draft").AssertSuccessful()
+	client.Command("make:alfakit-relation-manager Post comments").AssertSuccessful()
+	client.Command("make:alfakit-page Reports").AssertSuccessful()
+	client.Command("make:alfakit-widget StatsOverview").AssertSuccessful()
+
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) {
+		t.Helper()
+		command := exec.Command(goTool, args...)
+		command.Dir = dir
+		command.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod")
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, output)
+		}
+	}
+	run("mod", "edit", "-require=github.com/alfasixbh/alfakit-go@v0.0.0", "-replace=github.com/alfasixbh/alfakit-go="+root)
+	run("mod", "tidy")
+	run("vet", "./...")
+}
