@@ -871,9 +871,10 @@ func (f *FileUpload) temporaryUploadError(upload temporaryUpload) string {
 	return ""
 }
 
-// save moves the user's temporary uploads to the field's disk and directory, and deletes
-// the record's files the form no longer lists.
-func (f *FileUpload) save(ctx context.Context, value any, s *Scope) (any, bool, error) {
+// save gives the user's temporary uploads their paths on the field's disk and directory,
+// and queues their moves, and the deletion of the record's files the form no longer lists,
+// on files: nothing changes on a disk until the record is written and files committed.
+func (f *FileUpload) save(ctx context.Context, value any, s *Scope, files *FileChanges) (any, bool, error) {
 	if s.Request == nil {
 		// Disks are the application's: outside a request nothing is moved.
 		return value, true, nil
@@ -897,16 +898,12 @@ func (f *FileUpload) save(ctx context.Context, value any, s *Scope) (any, bool, 
 		if f.directory != "" {
 			destination = f.directory + "/" + name
 		}
-		source := temporaryDirectory + "/" + name
-		if err := temporary.MoveToDisk(ctx, source, disk, destination); err != nil {
-			return nil, false, err
-		}
-		_ = temporary.Delete(ctx, source+".json")
+		files.move(temporary, name, disk, destination)
 		saved = append(saved, destination)
 	}
 	for _, old := range f.stored(s) {
 		if !slices.Contains(saved, old) {
-			_ = disk.Delete(ctx, old)
+			files.delete(disk, old)
 		}
 	}
 	if f.multiple {

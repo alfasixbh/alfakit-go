@@ -64,6 +64,8 @@ type ActionCall struct {
 	replace  *replacement
 	fill     map[string]any
 	failures []string
+	// files are the modal form's file moves, committed when the action succeeds.
+	files *FileChanges
 }
 
 func newActionCall(action *Action, c *ActionContext, notifications *Notifications, r *web.Request) *ActionCall {
@@ -456,7 +458,8 @@ func ExecuteAction(chain []*Action, c *ActionContext, request RunRequest, env Ru
 		}
 		// Fields the browser did not send take the action's own record's values (none for a
 		// create action), never the page's record a relation manager's scope carries.
-		values, errs, err := form.Validate(call.Context(), state, call.Scope.WithRecord(c.Record))
+		values, errs, files, err := form.ValidateForSave(call.Context(), state, call.Scope.WithRecord(c.Record))
+		call.files = files
 		if err == nil {
 			err = call.Scope.Err()
 		}
@@ -489,6 +492,11 @@ func ExecuteAction(chain []*Action, c *ActionContext, request RunRequest, env Ru
 	}
 	if err == nil {
 		err = runHooks(action.after, call)
+	}
+	if err == nil {
+		// The action wrote its record: its form's uploads move into place now (on an error
+		// they stay temporary and the record's old files are kept).
+		err = call.files.Commit(call.Context())
 	}
 	if err != nil {
 		return interrupted(name, err)

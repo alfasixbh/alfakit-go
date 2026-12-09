@@ -11,8 +11,9 @@ import (
 )
 
 // RichEditor (HTML, edited with TipTap) and MarkdownEditor (Markdown, previewed as HTML
-// rendered on the server). Saved HTML is sanitised (SanitizeHTML). Not ported: custom
-// blocks, mentions, editor plugins and moving pasted attachments into place.
+// rendered on the server). Saved HTML is sanitised (SanitizeHTML); inserted images are
+// stored when the form is saved (editor_attachments.go). Not ported: custom blocks, mentions,
+// editor plugins, private attachment URLs and attachment providers.
 
 var (
 	richToolbar     = []string{"bold", "italic", "underline", "strike", "link", "|", "h2", "h3", "blockquote", "codeBlock", "|", "bulletList", "orderedList", "|", "attachFiles", "undo", "redo"}
@@ -438,7 +439,7 @@ func (f *RichEditor) Dehydrate(value any, s *Scope) (any, bool) {
 
 // Rules are `string`, then the extra rules.
 func (f *RichEditor) Rules(s *Scope) FieldRules {
-	return f.translatableRules(f.baseRules(s, NewRule("string", rule.String)))
+	return f.translatableRules(f.baseRules(s, NewRule("string", rule.String), f.attachmentRule(s)))
 }
 
 // MarkdownEditor is a Markdown editor; the state is Markdown, previewed as HTML rendered on
@@ -519,7 +520,7 @@ func (f *MarkdownEditor) Dehydrate(value any, s *Scope) (any, bool) {
 
 // Rules are `string`, then the extra rules.
 func (f *MarkdownEditor) Rules(s *Scope) FieldRules {
-	return f.translatableRules(f.baseRules(s, NewRule("string", rule.String)))
+	return f.translatableRules(f.baseRules(s, NewRule("string", rule.String), f.attachmentRule(s)))
 }
 
 func editorDefault(t *translatable, value any) any {

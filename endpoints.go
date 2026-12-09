@@ -621,7 +621,7 @@ func (p *Panel) pageForm(r *web.Request, c PageContext, params actionParams) *we
 		if !Can(resource, AbilityCreate, scope) {
 			return web.Abort(http.StatusForbidden)
 		}
-		values, invalid, err := resource.Form(scope).Validate(r, data, scope)
+		values, invalid, files, err := resource.Form(scope).ValidateForSave(r, data, scope)
 		if err == nil {
 			err = scope.Err() // a relationship's options could not be loaded
 		}
@@ -633,6 +633,9 @@ func (p *Panel) pageForm(r *web.Request, c PageContext, params actionParams) *we
 		}
 		key, err := resource.Source().Create(r, values)
 		if err != nil {
+			return web.Fail(err)
+		}
+		if err := files.Commit(r); err != nil {
 			return web.Fail(err)
 		}
 		notify(r, params.action, req.scope.T("forms.actions.created"))
@@ -651,7 +654,7 @@ func (p *Panel) pageForm(r *web.Request, c PageContext, params actionParams) *we
 	if !Can(resource, AbilityUpdate, scope) {
 		return web.Abort(http.StatusForbidden)
 	}
-	values, invalid, err := resource.Form(scope).Validate(r, data, scope)
+	values, invalid, files, err := resource.Form(scope).ValidateForSave(r, data, scope)
 	if err == nil {
 		err = scope.Err()
 	}
@@ -662,6 +665,9 @@ func (p *Panel) pageForm(r *web.Request, c PageContext, params actionParams) *we
 		return web.InvalidErrors(invalid)
 	}
 	if err := resource.Source().Update(r, record.Key, values); err != nil {
+		return web.Fail(err)
+	}
+	if err := files.Commit(r); err != nil {
 		return web.Fail(err)
 	}
 	notify(r, params.action, req.scope.T("forms.actions.saved"))

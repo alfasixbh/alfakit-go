@@ -2,6 +2,7 @@ package alfakit
 
 import (
 	"context"
+	"go.laravel.com/storage"
 	"slices"
 	"strings"
 )
@@ -184,11 +185,86 @@ type normalizer interface {
 	normalize(value any) any
 }
 
-// saver is a field that does more than return its value when the form is saved (moves
-// uploaded files, syncs a relationship). It returns the value to save, and false to leave
-// it out of the record's attributes.
+// saver is a field that does more than return its value when the form is saved (uploaded
+// files, an editor's attachments). It returns the value to save, and false to leave it out
+// of the record's attributes; the files it moves or deletes go to files, which the caller
+// commits once the record is written.
 type saver interface {
-	save(ctx context.Context, value any, s *Scope) (any, bool, error)
+	save(ctx context.Context, value any, s *Scope, files *FileChanges) (any, bool, error)
+}
+
+// attacher is a field whose content references temporary uploads (an editor's images):
+// storeAttachments returns the content with their final URLs, queuing their moves on files.
+type attacher interface {
+	storeAttachments(ctx context.Context, content any, s *Scope, files *FileChanges) any
+}
+
+// FileChanges are what saving a form does to files: temporary uploads to move into place
+// (FileUpload, RichEditor and MarkdownEditor attachments) and stored files the record no
+// longer lists, to delete. A form's values already hold the files' final paths and URLs;
+// nothing is moved or deleted until [FileChanges.Commit], which the caller runs once the
+// record is written. When the write fails the caller does not commit: the uploads stay
+// temporary (the form can be submitted again) and the record's old files are kept.
+type FileChanges struct {
+	moves   []fileMove
+	deletes []fileDelete
+}
+
+type fileMove struct {
+	from        *storage.Disk
+	source      string
+	to          *storage.Disk
+	destination string
+}
+
+type fileDelete struct {
+	disk *storage.Disk
+	path string
+}
+
+// move queues a temporary upload (its name in the temporary directory) to move to
+// destination on a disk.
+func (c *FileChanges) move(from *storage.Disk, name string, to *storage.Disk, destination string) {
+	for _, m := range c.moves {
+		if m.source == temporaryDirectory+"/"+name {
+			return
+		}
+	}
+	c.moves = append(c.moves, fileMove{from: from, source: temporaryDirectory + "/" + name, to: to, destination: destination})
+}
+
+// delete queues a stored file to delete.
+func (c *FileChanges) delete(disk *storage.Disk, path string) {
+	c.deletes = append(c.deletes, fileDelete{disk: disk, path: path})
+}
+
+// Empty reports whether saving changes no files.
+func (c *FileChanges) Empty() bool { return c == nil || len(c.moves)+len(c.deletes) == 0 }
+
+// Commit moves the temporary uploads into place (and deletes their metadata), then deletes
+// the files the saved record no longer lists. Run it after the record was written. When a
+// move fails, the files moved so far go back to the temporary directory and nothing is
+// deleted, and the error is returned.
+func (c *FileChanges) Commit(ctx context.Context) error {
+	if c.Empty() {
+		return nil
+	}
+	for i, m := range c.moves {
+		if err := m.from.MoveToDisk(ctx, m.source, m.to, m.destination); err != nil {
+			for _, done := range c.moves[:i] {
+				_ = done.to.MoveToDisk(ctx, done.destination, done.from, done.source)
+			}
+			return err
+		}
+	}
+	for _, m := range c.moves {
+		_ = m.from.Delete(ctx, m.source+".json")
+	}
+	for _, d := range c.deletes {
+		_ = d.disk.Delete(ctx, d.path)
+	}
+	c.moves, c.deletes = nil, nil
+	return nil
 }
 
 // Validate checks submitted data with every visible field's rules and returns what is
@@ -196,8 +272,24 @@ type saver interface {
 // ConvertEmptyStringsToNull middleware, text is trimmed and empty text is null first;
 // read-only and disabled fields keep the server's value.
 //
-// The error is a rule that could not run; invalid data gives Errors.
+// Validate moves uploaded files into place before it returns: use it for forms that write no
+// record (filters, settings). A form that writes a record uses [Form.ValidateForSave] and
+// commits the files once the record is written.
+//
+// The error is a rule that could not run (or a file that could not be moved); invalid data
+// gives Errors.
 func (f *Form) Validate(ctx context.Context, data map[string]any, s *Scope) (map[string]any, Errors, error) {
+	values, failed, files, err := f.ValidateForSave(ctx, data, s)
+	if err != nil || len(failed) > 0 {
+		return values, failed, err
+	}
+	return values, nil, files.Commit(ctx)
+}
+
+// ValidateForSave is [Form.Validate] for a form that writes a record: the values hold the
+// final paths and URLs of uploaded files, and files says what to move and delete. Write the
+// record, then call files.Commit; when the write fails, don't (see [FileChanges]).
+func (f *Form) ValidateForSave(ctx context.Context, data map[string]any, s *Scope) (map[string]any, Errors, *FileChanges, error) {
 	input := f.ClientState(cleanInput(data).(map[string]any), s)
 	s = s.WithState(input)
 	fields := f.Fields(s)
@@ -211,11 +303,25 @@ func (f *Form) Validate(ctx context.Context, data map[string]any, s *Scope) (map
 
 	failed, err := Validate(ctx, input, f.Rules(s))
 	if err != nil || len(failed) > 0 {
-		return nil, failed, err
+		return nil, failed, nil, err
 	}
 
 	values := f.Dehydrated(input, s)
+	files := &FileChanges{}
 	for _, field := range fields {
+		// An editor's attachments are stored from the submitted content, before it is
+		// sanitised (which drops the `tmp:` sources), then the content is dehydrated again.
+		if attaching, ok := field.(attacher); ok {
+			if _, present := lookup(values, field.StatePath()); present {
+				raw, _ := lookup(input, field.StatePath())
+				stored := map[string]any{}
+				setPath(stored, field.StatePath(), attaching.storeAttachments(ctx, raw, s, files))
+				if saved, keep := dehydrateField(field, stored, s); keep {
+					setPath(values, field.StatePath(), saved)
+				}
+			}
+			continue
+		}
 		saving, ok := field.(saver)
 		if !ok {
 			continue
@@ -224,9 +330,9 @@ func (f *Form) Validate(ctx context.Context, data map[string]any, s *Scope) (map
 		if !present {
 			continue
 		}
-		saved, keep, err := saving.save(ctx, value, s)
+		saved, keep, err := saving.save(ctx, value, s, files)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if keep {
 			setPath(values, field.StatePath(), saved)
@@ -234,7 +340,7 @@ func (f *Form) Validate(ctx context.Context, data map[string]any, s *Scope) (map
 			forgetPath(values, field.StatePath())
 		}
 	}
-	return values, nil, nil
+	return values, nil, files, nil
 }
 
 // untrimmed are the keys Laravel's TrimStrings middleware leaves alone.

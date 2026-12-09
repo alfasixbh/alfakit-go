@@ -296,7 +296,7 @@ func (p *Panel) nestedForm(r *web.Request, c PageContext, params actionParams) *
 		if !Can(n.resource, AbilityCreate, scope) {
 			return web.Abort(http.StatusForbidden)
 		}
-		values, invalid, err := n.resource.Form(scope).Validate(r, data, scope)
+		values, invalid, files, err := n.resource.Form(scope).ValidateForSave(r, data, scope)
 		if err == nil {
 			err = scope.Err()
 		}
@@ -308,6 +308,9 @@ func (p *Panel) nestedForm(r *web.Request, c PageContext, params actionParams) *
 		}
 		key, err := n.source.Create(r, values)
 		if err != nil {
+			return web.Fail(err)
+		}
+		if err := files.Commit(r); err != nil {
 			return web.Fail(err)
 		}
 		notify(r, params.action, scope.T("forms.actions.created"))
@@ -322,7 +325,7 @@ func (p *Panel) nestedForm(r *web.Request, c PageContext, params actionParams) *
 	if !Can(n.resource, AbilityUpdate, scope) {
 		return web.Abort(http.StatusForbidden)
 	}
-	values, invalid, err := n.resource.Form(scope).Validate(r, data, scope)
+	values, invalid, files, err := n.resource.Form(scope).ValidateForSave(r, data, scope)
 	if err == nil {
 		err = scope.Err()
 	}
@@ -333,6 +336,9 @@ func (p *Panel) nestedForm(r *web.Request, c PageContext, params actionParams) *
 		return web.InvalidErrors(invalid)
 	}
 	if err := n.source.Update(r, record.Key, values); err != nil {
+		return web.Fail(err)
+	}
+	if err := files.Commit(r); err != nil {
 		return web.Fail(err)
 	}
 	notify(r, params.action, scope.T("forms.actions.saved"))
