@@ -167,7 +167,7 @@ func NewDeleteBulkAction() *BulkAction {
 // NewRestoreBulkAction restores the selected deleted records. PHP: Actions\RestoreBulkAction.
 func NewRestoreBulkAction() *BulkAction {
 	return NewBulkAction("restore").Label(bulkRestore).Icon("rotate-ccw").Color("gray").
-		Modal(Modal{Heading: bulkRestoreHeading}).Handle(func(call *BulkCall) (ActionResult, error) {
+		Modal(Modal{Heading: bulkRestoreHeading, SubmitLabel: bulkRestore}).Handle(func(call *BulkCall) (ActionResult, error) {
 		source, ok := call.Source.(SoftDeletingSource)
 		if !ok {
 			return ActionResult{}, ErrNotSupported
@@ -185,7 +185,7 @@ func NewRestoreBulkAction() *BulkAction {
 // Actions\ForceDeleteBulkAction.
 func NewForceDeleteBulkAction() *BulkAction {
 	return NewBulkAction("forceDelete").Label(bulkForceDelete).Icon("trash-2").Color("danger").
-		Modal(Modal{Heading: bulkForceDeleteHeading}).Handle(func(call *BulkCall) (ActionResult, error) {
+		Modal(Modal{Heading: bulkForceDeleteHeading, SubmitLabel: bulkDelete}).Handle(func(call *BulkCall) (ActionResult, error) {
 		source, ok := call.Source.(SoftDeletingSource)
 		if !ok {
 			return ActionResult{}, ErrNotSupported

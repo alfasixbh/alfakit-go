@@ -32,9 +32,10 @@ idiomatic Go.
 - `*_test.go` at the root compare with the PHP fixtures in `testdata/fixtures/<area>/`
   (see `testdata/README.md`).
 - `playground/`: a Laravel Go app using the module through a `replace` directive (SQLite,
-  seeded `admin@example.com` / `password`). Panels `/admin` (Posts) and `/team` (read-only
-  Posts). `playground/tests/feature/` test the pages and endpoints through HTTP and SQL;
-  `playground/tests/browser/smoke.mjs` walks the panel in Chrome.
+  seeded `admin@example.com` / `password`). Panels `/admin` (Posts, and Articles for the tables area) and `/team`
+  (read-only Posts). `playground/tests/feature/` test the pages and endpoints through HTTP and SQL;
+  `playground/tests/browser/smoke.mjs` walks the panel in Chrome and `tables.mjs` the
+  Articles table (run it on a freshly seeded database).
 
 One package, not one per area: forms, tables and actions refer to each other (a section has
 header actions, a table has row actions, an action has a form), which Go's packages cannot
