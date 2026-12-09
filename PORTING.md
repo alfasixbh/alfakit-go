@@ -47,7 +47,8 @@ idiomatic Go.
     `ActionGroup`, `ActionSchemas`, `FindAction` for `parent>child` paths), `action_context.go`
     (`ActionContext`, `ActionOwner`, `Relationship`), `action_run.go` (`ExecuteAction`:
     authorisation, password confirmation, rate limiting, validation, hooks, redirects,
-    downloads, `ReplaceMountedAction`), `action_modal.go` (`ActionModal`), `action_text.go`
+    downloads, `ReplaceMountedAction`), `redirect.go` (`SafeRedirect`: which success URLs
+    are followed, and how), `action_modal.go` (`ActionModal`), `action_text.go`
     (headlines, the translation keys of action texts), `actions_prebuilt.go`
     (Create/Edit/View/Delete/ForceDelete/Restore/Replicate, the bulk ones,
     Associate/Dissociate/Attach/Detach).
@@ -269,8 +270,15 @@ cases you skip with the reason.
   attempt a window the "wait N seconds" can differ.
 - Downloads are kept in the cache under a random 40-hex id and served once from
   `_alfakit/actions/download/{id}?name=…`, not from PHP's signed URL.
-- "Back" after an action follows the Referer only on the app's host (else the panel root);
-  `SuccessRedirectURL` keeps external http(s) URLs as PHP does.
+- "Back" after an action follows the Referer only on the app's host (else the panel root).
+  `SuccessRedirectURL(url, external...)` follows PHP 0.2.15's rule (`SafeRedirect`, PHP
+  `Url::safeRedirect`): a path on this site or the request's host, any host only with
+  `external` true (PHP `external: true`, a trailing optional argument in Go); a refused URL is
+  ignored. Prebuilt actions' own resource URLs are not checked, nor a handler's
+  `call.Redirect(...)` / `ActionResult.Redirect` (the developer's own code, like a PHP
+  `redirect()->away()`; they only go through `SanitizeURL`). Any redirect that leaves the
+  origin answers an Inertia visit with `inertia.Location` (409); PHP does that for success
+  URLs only. `failureRedirectUrl`, `ImpersonateAction` and `Page::redirect()` are not ported.
 - Prebuilt action texts are translation keys resolved with the scope's translator when an
   action is serialised or run (`action_text.go`); texts set through the API are shown as given.
 - Relation managers use the prebuilt actions; attaching a record that is already attached is
@@ -280,6 +288,11 @@ cases you skip with the reason.
 - Not ported: wizards in action modals (`Action::steps()`), undo tokens, `databaseTransaction`, schema-component
   modal content, modal lifecycle hooks, gate ability strings, broadcast notifications,
   Export/Import/History/Impersonate/LocaleSwitcher actions; the Select-modal relation cases.
+- Routes: `Panel.Routes` panics with `Panel.Validate`'s error when resources share a slug, a
+  nested resource's parent is missing, or two routes answer one URL (Laravel Go's router
+  reports route conflicts only when it builds its handler). There are no related-records
+  (`ManageRelatedRecords`) pages, so PHP 0.2.15's check between those and nested resources
+  has no counterpart.
 - Validation messages name nested items by their parent (`The selected tags is invalid.`),
   where PHP names the item path.
 - Forms: AlfaKit's own field texts (key-value labels, boolean Yes/No, repeater and builder

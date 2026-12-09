@@ -8,6 +8,42 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-09
+
+The fixes of AlfaKit 0.2.15 that apply to the Go port.
+
+### Security
+
+- An action's `SuccessRedirectURL` / `SuccessRedirectURLUsing` no longer sends the browser to
+  another site: only a path on this site or a URL on the request's host is followed, and a
+  URL the rule refuses is ignored (the browser goes back). Pass `true` as the new optional
+  `external` argument to allow another host, such as a payment page. The rule is
+  `SafeRedirect` (PHP `Url::safeRedirect`); `IsExternalRedirect` says whether an allowed URL
+  leaves the origin, which an Inertia visit then follows with a full page load (409 and
+  `X-Inertia-Location`).
+
+### Fixed
+
+- A `DatePicker` with a day-first `Format("d/m/Y")` read and validated its own values as
+  invalid dates; it now reads values in its format first (and ISO dates as before), so they
+  round-trip without swapping day and month.
+- Merged extra attributes join `class` instead of replacing it:
+  `ExtraEntryWrapperAttributes(…, true)`, `ImageEntry.ExtraImgAttributes(…, true)`, an
+  action's `ExtraAttributes`, `ExtraModalWindowAttributes` and
+  `ExtraModalOverlayAttributes`, a column's `ExtraHeaderAttributes` and
+  `ExtraCellAttributes`, and `ImageColumn.ExtraImgAttributes`.
+- A panel whose resources share a slug (a nested resource and a top-level one, say), whose
+  nested resource has no parent resource, or whose routes collide (a custom page on a
+  resource's URL, a nested resource named `edit`) is refused when its routes are registered,
+  with a clear error, instead of one silently shadowing the other: `Panel.Validate`.
+
+### Checked
+
+- Relationship layouts send only their fields' state (not every column of the related
+  record), RepeatableEntry callbacks get the item's record, and LIKE wildcards are escaped in
+  the table, column and options searches: these were already right in the Go port, and are
+  now covered by tests.
+
 ## [0.1.0] - 2026-12-09
 
 The first release, a beta: AlfaKit's server side for Laravel Go 0.3, drawn by the unchanged
@@ -47,5 +83,6 @@ MFA, tenancy, import and export, plugins, clusters, real-time broadcasting, Morp
 table tabs and saved views, and the internal endpoints the panel does not advertise (see
 `PORTING.md`).
 
-[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/alfasixbh/alfakit-go/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/alfasixbh/alfakit-go/releases/tag/v0.1.0

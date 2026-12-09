@@ -24,5 +24,20 @@ which cases are skipped and why.
 | `widgets/` | Rust repo commit `af6bbb1` | `widgets_fixtures_test.go` (cases skipped are listed there) |
 | `pages/RelationManager.json`, `pages/NestedResource.json` | Rust repo commit `f5cc19e` | `relations_fixtures_test.go` (the comments manager, lazy and loaded) and `playground/tests/feature/widgets_test.go` `TestNestedPagesMatchPHP` (titles, breadcrumbs, header actions, the 404) |
 
+### Cases fixed after these fixtures (AlfaKit 0.2.15, Go 0.1.1)
+
+These fixtures were generated from AlfaKit 0.2.13, before its 0.2.15 fixes; they get
+regenerated from PHP once its fixes are released. Until then the Go tests expect the fixed
+behaviour where a fixture encodes the old one:
+
+- `infolists/entry.json` `extra_entry_wrapper_attributes`: `extraEntryWrapperAttributes(…,
+  merge: true)` now joins `class` (`"a b"`, the fixture has `"b"`);
+  `infolists_fixtures_test.go` `entryFixedSince015` patches the expectation.
+- `actions/Action.json` `run: successRedirectUrl external is sanitised?`: the fixture's 302 to
+  `https://evil.example/x` is the old open redirect. The fixture tests compare only the page the
+  browser ends on (unchanged); `fixes_0_1_1_test.go` `TestSuccessRedirectURLFollowsTheRule`
+  expects no redirect (back) for that URL.
+- `tables/Table.json` `search: like wildcards are escaped` already expected escaped wildcards.
+
 Tests compare parsed JSON (key order and number types do not matter). When a fixture and
 the TypeScript types disagree, the fixture wins.
