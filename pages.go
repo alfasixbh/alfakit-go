@@ -47,8 +47,37 @@ func (p *Panel) editURL(resource Resource, record *Record) string {
 	return p.URL(resource.Slug() + "/" + record.KeyString() + "/edit")
 }
 
+func (p *Panel) viewURL(resource Resource, record *Record) string {
+	return p.URL(resource.Slug() + "/" + record.KeyString())
+}
+
+// infolistOf is the resource's infolist for a scope, or nil when it has no view page.
+func infolistOf(resource Resource, s *Scope) *Infolist {
+	if infolisted, ok := resource.(Infolisted); ok {
+		return infolisted.Infolist(s.WithOperation(OperationView))
+	}
+	return nil
+}
+
+// canView reports whether the resource has a view page the scope's user may open for the
+// scope's record (PHP: `hasPage('view') && canView($record)`).
+func canView(resource Resource, s *Scope) bool {
+	return infolistOf(resource, s) != nil && Can(resource, AbilityView, s.WithOperation(OperationView))
+}
+
+// viewAction opens a record's view page.
+func (p *Panel) viewAction(resource Resource, s *Scope) *Action {
+	return NewViewAction(func(r *Record) string { return p.viewURL(resource, r) }).Label(s.T("actions.view.label"))
+}
+
+// editAction opens a record's edit page.
+func (p *Panel) editAction(resource Resource, s *Scope) *Action {
+	return NewEditAction(func(r *Record) string { return p.editURL(resource, r) }).Label(s.T("actions.edit.label"))
+}
+
 // tableFor is the resource's table for a scope, with the panel's defaults: labels, row
-// links to the edit page, and Edit and Delete as row actions when the resource sets none.
+// links to the edit (or view) page, and View, Edit and Delete as row actions when the
+// resource sets none.
 func (p *Panel) tableFor(resource Resource, s *Scope) *Table {
 	table := resource.Table(s)
 	if table.modelLabel == "" {
@@ -58,12 +87,20 @@ func (p *Panel) tableFor(resource Resource, s *Scope) *Table {
 		table.PluralModelLabel(PluralModelLabelOf(resource))
 	}
 	canUpdate := Can(resource, AbilityUpdate, s)
-	if table.recordURL == nil && canUpdate {
+	viewable := canView(resource, s)
+	switch {
+	case table.recordURL != nil:
+	case canUpdate:
 		table.RecordURL(func(r *Record) string { return p.editURL(resource, r) })
+	case viewable:
+		table.RecordURL(func(r *Record) string { return p.viewURL(resource, r) })
 	}
 	if len(table.recordActions) == 0 {
+		if viewable {
+			table.recordActions = append(table.recordActions, p.viewAction(resource, s))
+		}
 		if canUpdate {
-			table.recordActions = append(table.recordActions, NewEditAction(func(r *Record) string { return p.editURL(resource, r) }).Label(s.T("actions.edit.label")))
+			table.recordActions = append(table.recordActions, p.editAction(resource, s))
 		}
 		if Can(resource, AbilityDelete, s) {
 			table.recordActions = append(table.recordActions, NewDeleteAction().Label(s.T("actions.delete.label")))
@@ -173,17 +210,88 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 	}
 	name := RecordTitle(resource, record)
 	title := scope.T("panel.resources.edit.title", "label", name)
+	crumb := Map{"label": name}
+	headerActions := []Map{}
+	if canView(resource, scope) {
+		crumb["url"] = p.viewURL(resource, record)
+		headerActions = append(headerActions, p.viewAction(resource, scope).ToSchema(record, scope))
+	}
 
-	return p.render(scope, Map{
-		"class":       resource.Slug() + "/edit",
-		"layout":      "app",
-		"title":       title,
-		"heading":     title,
-		"breadcrumbs": []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, {"label": name}, {"label": scope.T("panel.resources.edit.breadcrumb")}},
-		"content":     []Map{block},
-		"token":       token,
-		"record":      record.Key,
-	})
+	return p.render(scope, withoutEmpty(Map{
+		"class":         resource.Slug() + "/edit",
+		"layout":        "app",
+		"title":         title,
+		"heading":       title,
+		"breadcrumbs":   []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, crumb, {"label": scope.T("panel.resources.edit.breadcrumb")}},
+		"headerActions": headerActions,
+		"content":       []Map{block},
+		"token":         token,
+		"record":        record.Key,
+	}))
+}
+
+// view is a record's view page (`/{panel}/{slug}/{record}`): the resource's infolist, with
+// Edit as a header action. Resources without an infolist have none (404).
+func (p *Panel) view(r *web.Request) *web.Response {
+	req, fail := p.resolve(r, r.PathValue("resource"))
+	if fail != nil {
+		return fail
+	}
+	resource := req.resource
+	bare := req.scope.WithOperation(OperationView)
+	infolist := infolistOf(resource, bare)
+	if infolist == nil {
+		return web.Abort(http.StatusNotFound)
+	}
+	key := r.PathValue("record")
+	if key == "" {
+		return web.Abort(http.StatusNotFound)
+	}
+	// The relationships the entries read (`author.name`) are loaded with the record.
+	record, err := resource.Source().Find(r, key, infolist.Relations(bare))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if record == nil {
+		return web.Abort(http.StatusNotFound)
+	}
+	scope := bare.WithRecord(record)
+	if !Can(resource, AbilityView, scope) {
+		return web.Abort(http.StatusForbidden)
+	}
+	if built := infolistOf(resource, scope); built != nil {
+		infolist = built
+	}
+
+	headerActions := []Map{}
+	if Can(resource, AbilityUpdate, scope.WithOperation(OperationEdit)) {
+		headerActions = append(headerActions, p.editAction(resource, scope).ToSchema(record, scope))
+	}
+	token, err := PageContext{Panel: p.id, Resource: resource.Slug(), Page: "view", Record: record.Key, User: req.user.KeyString()}.Seal(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	name := RecordTitle(resource, record)
+
+	return p.render(scope, withoutEmpty(Map{
+		"class":         resource.Slug() + "/view",
+		"layout":        "app",
+		"title":         name,
+		"heading":       name,
+		"breadcrumbs":   []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": p.URL(resource.Slug())}, {"label": name}},
+		"headerActions": headerActions,
+		"content":       []Map{infolist.Block(scope)},
+		"token":         token,
+		"record":        record.Key,
+	}))
+}
+
+// withoutEmpty drops a page's empty header actions, as PHP's page props leave them out.
+func withoutEmpty(page Map) Map {
+	if actions, ok := page["headerActions"].([]Map); ok && len(actions) == 0 {
+		delete(page, "headerActions")
+	}
+	return page
 }
 
 // formActions are a form page's submit and cancel buttons.

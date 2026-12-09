@@ -47,6 +47,7 @@ func (p *Panel) Routes(route *routing.Router) {
 		route.Get(p.URL("_alfakit/actions/modal"), p.modal)
 		route.Get(p.URL("_alfakit/global-search"), p.globalSearchEndpoint)
 		route.Get(p.URL("_alfakit/command-palette"), p.commandPaletteEndpoint)
+		route.Post(p.URL("_alfakit/schema/validate"), p.validateStep)
 		for _, page := range p.pages {
 			route.Get(p.URL(page.Slug()), func(r *web.Request) *web.Response { return p.customPage(r, page) })
 		}
@@ -62,6 +63,7 @@ func (p *Panel) Routes(route *routing.Router) {
 			}
 			route.Get(p.URL(slug), bind(p.list))
 			route.Get(p.URL(slug+"/create"), bind(p.create))
+			route.Get(p.URL(slug+"/{record}"), bind(p.view))
 			route.Get(p.URL(slug+"/{record}/edit"), bind(p.edit))
 		}
 	})

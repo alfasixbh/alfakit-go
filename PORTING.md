@@ -15,7 +15,16 @@ idiomatic Go.
     generated keys), `field.go` (the shared field base), `validation.go` (Laravel Go's rules over
     a runtime struct), `labels.go`, `json.go` (omit-default helpers, column normalisation).
   - forms: `form.go`, `text_input.go`, `textarea.go`, `select.go`, `toggle.go`;
-    layout: `section.go`, `grid.go`.
+    layout: `layout_base.go` (the shared `layoutBase[T]`), `section.go`, `grid.go`, `group.go`
+    (Group, Fieldset, FusedGroup), `tabs.go`, `wizard.go`, `prime.go` (Flex, Split, Callout,
+    Text, Html, EmptyState, Image, Icon, UnorderedList, Placeholder, SchemaActions, View,
+    Embedded*), `slots.go` (content slots), `schema_endpoint.go` (`_alfakit/schema/validate`).
+  - infolists: `entry.go` (the shared `entryBase[T]`), `text_entry.go`, `entries.go` (Icon,
+    Image, Color, KeyValue, Code, View entries), `infolist.go` (`Infolist`, `Infolisted`,
+    `RepeatableEntry`); the view page is in `pages.go`.
+  - formatting: `format.go` (`Formatting`, on the Scope), `format_number.go`,
+    `format_date.go`, `format_locale.go`, `format_text.go`, `html.go` (sanitiser, URLs, CSS
+    colours), `icons.go` (Heroicon and alias resolution).
   - tables: `table.go`, `table_state.go`, `text_column.go` (also the `Column` interface);
     data: `source.go` (`DataSource`, `ListQuery`, `Constraint`), `table_source.go`.
   - actions: `action.go` (`Action`, `Modal`, Create/Edit/Delete).
@@ -144,7 +153,18 @@ cases you skip with the reason.
 - URLs are relative (`/admin/posts`, PHP sends absolute ones); `page.class` is
   `<slug>/<page>` and the token payload is `{panel, resource, page, record, user,
   issued_at}` rather than PHP's page class and parameters (the token is opaque to clients).
-- Icons pass through as given: no heroicon alias resolution yet.
+- Icons: Heroicon names and AlfaKit aliases resolve to Lucide (`icons.go`); custom icon sets,
+  SVG markup and URLs are not ported.
+- Formatting: locales en, de, fr, nl, hi_IN (others fall back to English); dates are English
+  in every locale; currency names, file sizes, `toMinorUnits`, `Html::toText` and Markdown
+  are not ported (`markdown()` sends escaped paragraphs). A panel formats with
+  `Panel.Formatting(...)` (default en, USD, UTC), which also feeds the `localization` prop;
+  there is no per-user or per-request locale yet.
+- Layout: `deferLoading()` is accepted and ignored (children are always sent); fields under a
+  `relationship()` are shown and validated but not saved (the related record is not written);
+  wizard step hooks and the `halted` answer are not ported.
+- View page: no relation managers, sub-navigation or presence; infolist relationship
+  aggregates (counts, sums) are not ported.
 - Tables: the page option `"all"`, filters, bulk actions, tabs, selection scope, cursor
   pagination and JSON-path columns (`meta.color`) are not ported.
 - Relationship selects load every option, on the page and again when validating a submit.

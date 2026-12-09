@@ -39,6 +39,11 @@ var actionCases = map[string]map[string]func() *Action{
 			return NewEditAction(func(r *Record) string { return "http://localhost/fx/posts/" + r.KeyString() + "/edit" })
 		},
 	},
+	"ViewAction.json": {
+		"table row: link to view page": func() *Action {
+			return NewViewAction(func(r *Record) string { return "http://localhost/fx/posts/" + r.KeyString() })
+		},
+	},
 	"CreateAction.json": {
 		"list page header: link to create page": func() *Action {
 			return NewCreateAction("post", "http://localhost/fx/posts/create")

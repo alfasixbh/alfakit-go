@@ -25,3 +25,14 @@ func TestCreatePageFormBlock(t *testing.T) {
 	assertJSON(t, "form block", without(got, "actions"), without(want, "actions"))
 	assertJSON(t, "submit action", formActions(scope, "create", "Create", "x")[0], without(want["actions"].([]any)[0].(map[string]any), "hasModal"))
 }
+
+// TestViewPageEditAction compares the view page's Edit header action with the PHP package's
+// (URLs are relative in Go, see PORTING.md).
+func TestViewPageEditAction(t *testing.T) {
+	c := caseOf(t, loadCases(t, "pages/ViewRecord.json"), "view page: infolist, relation managers, sub-navigation")
+	page := c["response"].(map[string]any)["body"].(map[string]any)["props"].(map[string]any)["page"].(map[string]any)
+	want := page["headerActions"].([]any)[0]
+	record := NewRecord(int64(1), map[string]any{"id": int64(1), "title": "Hello world"})
+	action := NewEditAction(func(r *Record) string { return "http://localhost/admin/posts/" + r.KeyString() + "/edit" })
+	assertJSON(t, "edit header action", action.ToSchema(record, NewScope("admin", PanelUser{})), want)
+}

@@ -321,7 +321,9 @@ func TestGlobalSearchAndTheCommandPalette(t *testing.T) {
 	client.WithHeader("Accept", "application/json").Get("/admin/_alfakit/global-search?search=++").AssertOK().AssertExactJSON(blank.Response.Body)
 
 	palette := endpointCaseOf(t, "internal.command-palette.json", "create links and recent records")
-	want := stripOrigin(palette.Response.Body)
+	want := stripOrigin(palette.Response.Body).(map[string]any)
+	// The playground also has Drafts (the layout components), which the fixture's panel lacks.
+	want["create"] = append(want["create"].([]any), map[string]any{"label": "New draft", "url": "/admin/drafts/create", "icon": "notebook-pen", "keywords": []any{"drafts"}})
 	client.WithHeader("Accept", "application/json").Get("/admin/_alfakit/command-palette").AssertOK().AssertExactJSON(want)
 	// The read-only panel offers no create links.
 	client.WithHeader("Accept", "application/json").Get("/team/_alfakit/command-palette").AssertOK().

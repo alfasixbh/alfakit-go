@@ -28,7 +28,7 @@ var Panel = alfakit.NewPanel[models.User]("admin").
 	NavigationGroups("Content").
 	UserMenuItems(alfakit.NewMenuItem("Team panel").Icon("users").URL("/team")).
 	Page(Reports{}).
-	Resource(Posts{})
+	Resource(Posts{}, Drafts{})
 
 // Team is a second panel at /team: the same posts, read-only, with its own theme and
 // sign-in page, to show that panels keep their own routes, tokens and navigation.

@@ -668,7 +668,18 @@ func (p *Panel) Scope(v Visit) *Scope {
 	}
 	scope := NewScope(p.id, user).WithTranslator(translator)
 	scope.Request = v.Request
+	scope.Formatting = p.formatting(locale)
 	return scope
+}
+
+// formatting is how the panel shows values in a language: its currency and timezone
+// (Currency, Timezone); dates without an offset are stored in UTC.
+func (p *Panel) formatting(locale string) Formatting {
+	f := DefaultFormatting()
+	f.Locale = locale
+	f.Currency = cmpOr(p.localization.currency, f.Currency)
+	f.Timezone = cmpOr(p.localization.timezone, f.Timezone)
+	return f
 }
 
 // navigationItemsFor are the request's navigation items before grouping: the panel's own,

@@ -122,7 +122,11 @@ func (p *Panel) action(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 		notify(r, body.Action, req.scope.T("forms.actions.created"))
-		return web.Redirect(p.URL(resource.Slug() + "/" + keyString(key) + "/edit"))
+		created := NewRecord(key, nil)
+		if canView(resource, req.scope.WithRecord(created)) {
+			return web.Redirect(p.viewURL(resource, created))
+		}
+		return web.Redirect(p.editURL(resource, created))
 
 	case c.Page == "edit" && body.Action == "save":
 		record, fail := findRecord(r, resource, c.Record)
