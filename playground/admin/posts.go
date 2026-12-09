@@ -1,7 +1,11 @@
 package admin
 
 import (
+	"fmt"
+	"strings"
+
 	alfakit "github.com/alfasixbh/alfakit-go"
+	"go.laravel.com/web"
 )
 
 // posts is the posts table; `author` is the user who wrote a post.
@@ -34,7 +38,137 @@ func (Posts) Form(s *alfakit.Scope) *alfakit.Form {
 	)
 }
 
+// HeaderActions: on the list a "New post" button, a CSV download and a modal form that
+// sends a notification; on the other pages an archive action that asks for the password
+// (remembered for a minute) and runs at most twice a minute.
+func (Posts) HeaderActions(page string, s *alfakit.Scope) []alfakit.ActionItem {
+	if page != "list" {
+		return []alfakit.ActionItem{
+			alfakit.NewAction("archive").Label("Archive").Icon("archive").Color("warning").
+				RequiresPasswordConfirmation(1).RateLimit(2, 60).SuccessNotificationTitle("Archived").
+				Action(func(call *alfakit.ActionCall) (alfakit.ActionResult, error) {
+					if call.Record == nil {
+						return alfakit.ActionResult{}, &web.Error{Status: 404}
+					}
+					return alfakit.ActionResult{}, call.Source.Update(call.Context(), call.Record.Key, map[string]any{"status": "draft"})
+				}),
+			alfakit.NewDeleteAction(),
+		}
+	}
+	return []alfakit.ActionItem{
+		alfakit.NewCreateAction(),
+		// A file: the browser downloads it from a one-time link.
+		alfakit.NewAction("export").Label("Export CSV").Icon("download").Color("gray").
+			Action(func(call *alfakit.ActionCall) (alfakit.ActionResult, error) {
+				records, err := call.Source.List(call.Context(), alfakit.ListQuery{Page: 1, PerPage: 1000})
+				if err != nil {
+					return alfakit.ActionResult{}, err
+				}
+				var csv strings.Builder
+				csv.WriteString("id,title\n")
+				for _, record := range records {
+					fmt.Fprintf(&csv, "%s,%s\n", record.KeyString(), strings.ReplaceAll(record.Text("title"), ",", " "))
+				}
+				call.Download("posts.csv", "text/csv", []byte(csv.String()))
+				return alfakit.ActionResult{}, nil
+			}),
+		// A modal form: its validated data reaches the handler.
+		alfakit.NewAction("notify").Label("Send a notification").Icon("bell").Color("gray").Button().
+			Form(
+				alfakit.NewTextInput("title").Required().MaxLength(80),
+				alfakit.NewTextarea("message"),
+			).
+			FillForm(map[string]any{"title": "Hello from the playground"}).
+			ModalDescription("It goes to your bell, and shows as a toast now.").
+			ModalSubmitActionLabel("Send").
+			Action(func(call *alfakit.ActionCall) (alfakit.ActionResult, error) {
+				title, _ := call.Data["title"].(string)
+				notification := alfakit.NewNotification().Title(title).Success()
+				if message, _ := call.Data["message"].(string); message != "" {
+					notification.Body(message)
+				}
+				if err := notification.SendToDatabase(call.Context(), alfakit.UserNotifiable(call.Scope.User.Key)); err != nil {
+					return alfakit.ActionResult{}, err
+				}
+				call.Notify(alfakit.NewNotification().Title("Sent: " + title).Success())
+				return alfakit.ActionResult{}, nil
+			}),
+	}
+}
+
+// featured reads the is_featured column (SQLite stores 0 and 1).
+func featured(record *alfakit.Record) bool {
+	switch value := record.Get("is_featured").(type) {
+	case bool:
+		return value
+	case int64:
+		return value != 0
+	case float64:
+		return value != 0
+	case string:
+		return value == "1" || value == "true"
+	}
+	return false
+}
+
 func (Posts) Table(s *alfakit.Scope) *alfakit.Table {
+	return alfakit.NewTable(
+		alfakit.NewTextColumn("title").Sortable().Searchable(),
+		alfakit.NewTextColumn("author.name").Sortable().Searchable(),
+		alfakit.NewTextColumn("status").Badge().Sortable(),
+		alfakit.NewTextColumn("updated_at").Sortable(),
+	).RecordActions(
+		alfakit.NewEditAction(),
+		alfakit.NewDeleteAction(),
+		alfakit.NewActionGroup(
+			alfakit.NewAction("feature").Icon("star").
+				LabelUsing(func(c *alfakit.ActionContext) string {
+					if c.Record != nil && featured(c.Record) {
+						return "Unfeature"
+					}
+					return "Feature"
+				}).
+				Action(func(call *alfakit.ActionCall) (alfakit.ActionResult, error) {
+					if call.Record == nil {
+						return alfakit.ActionResult{}, &web.Error{Status: 404}
+					}
+					was := featured(call.Record)
+					if err := call.Source.Update(call.Context(), call.Record.Key, map[string]any{"is_featured": !was}); err != nil {
+						return alfakit.ActionResult{}, err
+					}
+					if was {
+						return alfakit.Notify("Unfeatured"), nil
+					}
+					return alfakit.Notify("Featured"), nil
+				}),
+			alfakit.NewReplicateAction("is_featured"),
+		).Label("More"),
+	).BulkActions(
+		alfakit.NewBulkActionGroup(
+			alfakit.NewBulkAction("publish").Label("Publish").Icon("send").RequiresConfirmation().
+				ModalDescription("The selected posts go live.").
+				Action(func(call *alfakit.ActionCall) (alfakit.ActionResult, error) {
+					for _, record := range call.Records {
+						if err := call.Source.Update(call.Context(), record.Key, map[string]any{"status": "published"}); err != nil {
+							return alfakit.ActionResult{}, err
+						}
+					}
+					call.Notify(alfakit.NewNotification().Title(fmt.Sprintf("Published %d posts", len(call.Records))).Success())
+					return alfakit.ActionResult{}, nil
+				}),
+			alfakit.NewDeleteBulkAction(),
+		),
+	)
+}
+
+// ReadOnlyPosts lists the same posts without create, edit or delete.
+type ReadOnlyPosts struct{ Posts }
+
+// HeaderActions: none (the default "New post" button would be hidden by Can anyway).
+func (ReadOnlyPosts) HeaderActions(string, *alfakit.Scope) []alfakit.ActionItem { return nil }
+
+// Table is the posts table without custom row or bulk actions (Can hides edit and delete).
+func (ReadOnlyPosts) Table(s *alfakit.Scope) *alfakit.Table {
 	return alfakit.NewTable(
 		alfakit.NewTextColumn("title").Sortable().Searchable(),
 		alfakit.NewTextColumn("author.name").Sortable().Searchable(),
@@ -42,9 +176,6 @@ func (Posts) Table(s *alfakit.Scope) *alfakit.Table {
 		alfakit.NewTextColumn("updated_at").Sortable(),
 	)
 }
-
-// ReadOnlyPosts lists the same posts without create, edit or delete.
-type ReadOnlyPosts struct{ Posts }
 
 func (ReadOnlyPosts) Can(ability alfakit.Ability, _ *alfakit.Scope) bool {
 	return ability == alfakit.AbilityViewAny || ability == alfakit.AbilityView

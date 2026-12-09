@@ -175,7 +175,7 @@ func TestCreateEditAndDelete(t *testing.T) {
 		key = record["key"]
 	}
 	client.WithHeader("Accept", "application/json").
-		Get("/admin/_alfakit/actions/modal?" + url.Values{"token": {list}, "action": {"delete"}, "record": {fmt.Sprint(key)}}.Encode()).
+		Get("/admin/_alfakit/actions/modal?" + url.Values{"token": {list}, "component": {"table"}, "action": {"delete"}, "record": {fmt.Sprint(key)}}.Encode()).
 		AssertOK().
 		AssertJSON(map[string]any{
 			"name": "delete", "heading": "Delete Renamed", "description": "Are you sure you would like to do this?",
@@ -184,15 +184,16 @@ func TestCreateEditAndDelete(t *testing.T) {
 			"submitColor": "danger", "requiresConfirmation": true, "record": key,
 		})
 
-	// The record arrives as text from the browser.
+	// Row actions name their component (`table`), as PHP's contract has it. The record
+	// arrives as text from the browser.
 	visit(t, client.From("/admin/posts").WithoutRedirects(), "/admin/_alfakit/actions", map[string]any{
 		"token": list, "component": "table", "action": "delete", "record": fmt.Sprint(key),
 	}).AssertRedirect("/admin/posts")
 	client.AssertDatabaseMissing("posts", db.Values{"title": "Renamed"})
 
 	json := client.WithHeader("Accept", "application/json")
-	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": list, "action": "delete", "record": "999"}).AssertNotFound()
-	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": list, "action": "edit", "record": "1"}).AssertBadRequest()
+	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": list, "component": "table", "action": "delete", "record": "999"}).AssertNotFound()
+	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": list, "component": "table", "action": "edit", "record": "1"}).AssertBadRequest()
 	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": list, "action": "nope", "record": "1"}).AssertNotFound()
 	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": list, "record": "1"}).AssertBadRequest()
 }
