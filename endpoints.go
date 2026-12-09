@@ -437,7 +437,7 @@ func (p *Panel) action(r *web.Request) *web.Response {
 	notifications.Flash(r)
 	inertia.Flash(r, "alfakitAction", outcome.ActionFlash(replace, download))
 	if redirect := safeURL(outcome.Redirect); redirect != "" {
-		return web.Redirect(redirect)
+		return followRedirect(r, redirect)
 	}
 	return back(r, p.URL(""))
 }

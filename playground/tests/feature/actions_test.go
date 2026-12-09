@@ -44,6 +44,7 @@ func TestHeaderActionsAndTheBellAreOnTheListPage(t *testing.T) {
 		AssertProp("page.headerActions.1.name", "export").
 		AssertProp("page.headerActions.2.name", "notify").
 		AssertProp("page.headerActions.2.label", "Send a notification").
+		AssertProp("page.headerActions.3.name", "docs").
 		AssertProp("alfakit.databaseNotifications.pollingInterval", "30s").
 		AssertProp("alfakit.databaseNotifications.unreadCount", float64(0))
 	// Rows: view, edit, delete and the "More" group; the table has bulk actions, so it is
@@ -142,6 +143,23 @@ func TestBackStaysOnTheApplication(t *testing.T) {
 	visit(t, client.From("/admin/posts?page=2").WithoutRedirects(), actionsEndpoint, map[string]any{
 		"token": list, "action": "notify", "data": map[string]any{"title": "Hi"},
 	}).AssertRedirect("/admin/posts?page=2")
+}
+
+// TestAnExternalSuccessURLIsAFullPageVisit: a success URL on another host that the action
+// allows (external) sends an Inertia visit to a full page load (409 with
+// X-Inertia-Location), and a plain request to a 302.
+func TestAnExternalSuccessURLIsAFullPageVisit(t *testing.T) {
+	client, _ := panel(t)
+	list := token(t, client, "/admin/posts")
+	res := visit(t, client.From("/admin/posts").WithoutRedirects(), actionsEndpoint, map[string]any{"token": list, "action": "docs"})
+	res.AssertStatus(409)
+	if got := res.Header.Get("X-Inertia-Location"); got != "https://alfakit.dev/docs" {
+		t.Errorf("X-Inertia-Location: %q", got)
+	}
+	body, _ := json.Marshal(map[string]any{"token": list, "action": "docs"})
+	plain := client.From("/admin/posts").WithoutRedirects().WithHeader("Accept", "text/html").
+		PostBody(actionsEndpoint, "application/json", body)
+	plain.AssertRedirect("https://alfakit.dev/docs")
 }
 
 func TestDownloadsComeFromAOneTimeLink(t *testing.T) {

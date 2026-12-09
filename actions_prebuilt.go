@@ -207,7 +207,7 @@ func NewDeleteAction() *Action {
 		ModalSubmitActionLabel(textDeleteSubmit).
 		SuccessNotificationTitle(textDeleted).
 		AuthorizeAbility(AbilityDelete).
-		SuccessRedirectURLUsing(leaveDeletedPage).
+		frameworkRedirect(leaveDeletedPage).
 		Action(func(call *ActionCall) (ActionResult, error) {
 			record, err := requireRecord(call)
 			if err != nil {
@@ -232,7 +232,7 @@ func NewForceDeleteAction() *Action {
 		ModalSubmitActionLabel(textDeleteSubmit).
 		SuccessNotificationTitle(textForceDeleted).
 		AuthorizeAbility(AbilityForceDelete).
-		SuccessRedirectURLUsing(leaveDeletedPage).
+		frameworkRedirect(leaveDeletedPage).
 		Action(func(call *ActionCall) (ActionResult, error) {
 			record, err := requireRecord(call)
 			if err != nil {

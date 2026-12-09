@@ -3,6 +3,9 @@ package alfakit
 import (
 	"maps"
 	"slices"
+	"strings"
+
+	"go.laravel.com/web"
 )
 
 // PathSeparator separates the names of nested modal actions in a request: `parent>child`.
@@ -195,6 +198,8 @@ type Action struct {
 	arguments           map[string]any
 	successRedirect     string
 	successRedirectFunc func(c *ActionContext) string
+	successExternal     bool
+	successFramework    bool // a prebuilt action's own URL (a resource page): not checked
 	keepModalOpen       bool
 	successNotification *Notification
 	successTitle        string
@@ -721,16 +726,47 @@ func (a *Action) Arguments(arguments map[string]any) *Action {
 	return a
 }
 
-// SuccessRedirectURL is where the browser goes after the action ran.
-func (a *Action) SuccessRedirectURL(url string) *Action {
+// SuccessRedirectURL is where the browser goes after the action ran: a path on this site or
+// a URL on the request's host. Pass external true (PHP `external: true`) to allow another
+// host, such as a payment page. A URL the rule refuses ([SafeRedirect]: another host without
+// external, `//host`, `javascript:`, user info, a backslash or control character) is
+// ignored, as if none were set: the browser goes back.
+func (a *Action) SuccessRedirectURL(url string, external ...bool) *Action {
 	a.successRedirect, a.successRedirectFunc = url, nil
+	a.successExternal, a.successFramework = len(external) > 0 && external[0], false
 	return a
 }
 
-// SuccessRedirectURLUsing computes where to go after the action ran.
-func (a *Action) SuccessRedirectURLUsing(url func(c *ActionContext) string) *Action {
+// SuccessRedirectURLUsing computes where to go after the action ran; external and the rule
+// are as for [Action.SuccessRedirectURL].
+func (a *Action) SuccessRedirectURLUsing(url func(c *ActionContext) string, external ...bool) *Action {
 	a.successRedirectFunc = url
+	a.successExternal, a.successFramework = len(external) > 0 && external[0], false
 	return a
+}
+
+// frameworkRedirect is a prebuilt action's own redirect (the resource's list after deleting
+// the page's record): framework-built URLs are not checked, as in PHP.
+func (a *Action) frameworkRedirect(url func(c *ActionContext) string) *Action {
+	a.successRedirectFunc, a.successExternal, a.successFramework = url, false, true
+	return a
+}
+
+// SuccessRedirectURLFor is where the browser goes after the action ran for the context and
+// request, as the rule allows it ([SafeRedirect]); "" for none (PHP
+// `getSuccessRedirectUrl()`).
+func (a *Action) SuccessRedirectURLFor(c *ActionContext, r *web.Request) string {
+	redirect := ""
+	if a.successRedirectFunc != nil {
+		redirect = a.successRedirectFunc(c)
+	}
+	if strings.TrimSpace(redirect) == "" {
+		redirect = a.successRedirect
+	}
+	if a.successFramework {
+		return redirect
+	}
+	return SafeRedirect(redirect, a.successExternal, r)
 }
 
 // CloseModal false keeps the modal open after the action ran.

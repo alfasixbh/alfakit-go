@@ -526,11 +526,8 @@ func ExecuteAction(chain []*Action, c *ActionContext, request RunRequest, env Ru
 	redirect := ""
 	if !creatingAnother {
 		redirect = call.redirect
-		if redirect == "" && action.successRedirectFunc != nil {
-			redirect = action.successRedirectFunc(c)
-		}
 		if redirect == "" {
-			redirect = action.successRedirect
+			redirect = action.SuccessRedirectURLFor(c, call.Request)
 		}
 		if redirect == "" {
 			redirect = result.Redirect

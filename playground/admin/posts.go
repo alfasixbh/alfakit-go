@@ -104,6 +104,11 @@ func (Posts) HeaderActions(page string, s *alfakit.Scope) []alfakit.ActionItem {
 				call.Notify(alfakit.NewNotification().Title("Sent: " + title).Success())
 				return alfakit.ActionResult{}, nil
 			}),
+		// Another site: a success URL on another host needs external (true); without it the
+		// URL is ignored and the browser stays on the list.
+		alfakit.NewAction("docs").Label("AlfaKit docs").Icon("book-open").Color("gray").
+			Action(func(*alfakit.ActionCall) (alfakit.ActionResult, error) { return alfakit.ActionResult{}, nil }).
+			SuccessRedirectURL("https://alfakit.dev/docs", true),
 	}
 }
 

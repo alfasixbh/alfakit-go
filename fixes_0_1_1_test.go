@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"go.laravel.com/web"
 )
 
 // TestRelationshipLayoutSendsOnlyChildFields checks that a layout saved to a relationship
@@ -227,5 +230,88 @@ func TestPanelRefusesCollidingRoutes(t *testing.T) {
 	}
 	if err := fxPanel().Resource(fxPosts(1), nested("comments"), fxCategories()).Page(fxPage{slug: "reports", title: "Reports"}).Validate(); err != nil {
 		t.Errorf("valid panel refused: %v", err)
+	}
+}
+
+// TestSafeRedirectRule checks PHP 0.2.15's redirect rule (`Url::safeRedirect`) on its test
+// vectors, for a request to https://app.test/admin.
+func TestSafeRedirectRule(t *testing.T) {
+	r := web.NewRequest(httptest.NewRequest("GET", "https://app.test/admin", nil))
+	for location, want := range map[string][2]bool{ // default, external
+		"/admin/posts?x=1#y":                  {true, true},
+		"/":                                   {true, true},
+		"/files/my doc":                       {true, true},
+		"https://app.test/admin":              {true, true},
+		"http://APP.test:8080/admin":          {true, true},
+		"https://evil.test/":                  {false, true},
+		"https://checkout.stripe.com/c/pay/x": {false, true},
+		"//evil.test":                         {false, false},
+		`/\evil.test`:                         {false, false},
+		"/\t/evil.test":                       {false, false},
+		`https://app.test\@evil.test`:         {false, false},
+		"https://user@app.test/":              {false, false},
+		"https://app.test@evil.test/":         {false, false},
+		"https:evil.test":                     {false, false},
+		"https:///evil.test":                  {false, false},
+		"javascript:alert(1)":                 {false, false},
+		"mailto:a@b.c":                        {false, false},
+		"ftp://app.test/x":                    {false, false},
+		"posts/1":                             {false, false},
+		"?page=2":                             {false, false},
+		"#top":                                {false, false},
+		"":                                    {false, false},
+		"   ":                                 {false, false},
+		"/admin\x7f":                          {false, false},
+	} {
+		for i, external := range []bool{false, true} {
+			got := SafeRedirect(location, external, r)
+			if (got != "") != want[i] {
+				t.Errorf("SafeRedirect(%q, external %v) = %q, want allowed %v", location, external, got, want[i])
+			}
+		}
+	}
+	if got := SafeRedirect("  /admin  ", false, r); got != "/admin" {
+		t.Errorf("trimmed: %q", got)
+	}
+	for location, want := range map[string]bool{
+		"/admin": false, "https://app.test/x": false, "https://app.test:443/x": false,
+		"http://app.test/x": true, "https://app.test:8443/x": true, "https://evil.test/": true,
+	} {
+		if got := IsExternalRedirect(location, r); got != want {
+			t.Errorf("IsExternalRedirect(%q) = %v, want %v", location, got, want)
+		}
+	}
+}
+
+// TestSuccessRedirectURLFollowsTheRule checks that an action's success URL to another host is
+// ignored (the browser goes back) unless the action opts in with external.
+func TestSuccessRedirectURLFollowsTheRule(t *testing.T) {
+	r := web.NewRequest(httptest.NewRequest("POST", "https://app.test/admin/_alfakit/actions", nil))
+	run := func(action *Action) string {
+		t.Helper()
+		call := NewActionContext(fxScope())
+		outcome, err := ExecuteAction([]*Action{action}, call, RunRequest{}, RunEnv{Request: r, Notifications: &Notifications{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return outcome.Redirect
+	}
+	handler := func(*ActionCall) (ActionResult, error) { return ActionResult{}, nil }
+	for _, c := range []struct {
+		action *Action
+		want   string
+	}{
+		{NewAction("go").Action(handler).SuccessRedirectURL("https://evil.example/x"), ""},
+		{NewAction("go").Action(handler).SuccessRedirectURL("//evil.example/x", true), ""},
+		{NewAction("go").Action(handler).SuccessRedirectURL("javascript:alert(1)", true), ""},
+		{NewAction("go").Action(handler).SuccessRedirectURL("https://evil.example/x", true), "https://evil.example/x"},
+		{NewAction("go").Action(handler).SuccessRedirectURL("https://app.test/admin/posts"), "https://app.test/admin/posts"},
+		{NewAction("go").Action(handler).SuccessRedirectURL("/admin/posts"), "/admin/posts"},
+		{NewAction("go").Action(handler).SuccessRedirectURLUsing(func(*ActionContext) string { return "https://evil.example/x" }), ""},
+		{NewAction("go").Action(handler).SuccessRedirectURLUsing(func(*ActionContext) string { return "https://pay.example/x" }, true), "https://pay.example/x"},
+	} {
+		if got := run(c.action); got != c.want {
+			t.Errorf("%q (external %v): redirect %q, want %q", c.action.successRedirect, c.action.successExternal, got, c.want)
+		}
 	}
 }
