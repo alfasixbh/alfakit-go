@@ -745,7 +745,9 @@ func (f *FileUpload) DefaultState(*Scope) any {
 }
 
 // Hydrate reads the stored path (or paths, or their JSON) as a list.
-func (f *FileUpload) Hydrate(r *Record, _ *Scope) any { return pathList(filePaths(r.Get(f.StatePath()))) }
+func (f *FileUpload) Hydrate(r *Record, _ *Scope) any {
+	return pathList(filePaths(r.Get(f.StatePath())))
+}
 
 // pathList is paths as the state holds them: a list of any (as JSON decodes it).
 func pathList(paths []string) []any {
