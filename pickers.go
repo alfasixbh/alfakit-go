@@ -189,14 +189,42 @@ func (f *DatePicker) parse(text string) (time.Time, bool) {
 	return parseMoment(text)
 }
 
+// bound is a minDate/maxDate as the browser gets it (PHP formatBoundForDisplay): a time in
+// the picker's format and time zone, text re-read and written in the picker's format (text
+// that is no date is sent as given). Text is a date as the user sees it: not shifted.
 func (f *DatePicker) bound(value any) string {
 	switch v := value.(type) {
 	case time.Time:
+		if f.shifts() {
+			if location, err := time.LoadLocation(f.zone()); err == nil {
+				v = v.In(location)
+			}
+		}
 		return PHPDate(v, f.StoredFormat())
 	case string:
+		if moment, ok := f.parse(v); ok {
+			return PHPDate(moment, f.StoredFormat())
+		}
 		return v
 	}
 	return ""
+}
+
+// comparable is the key a value compares with the bounds by (PHP comparableDate): the day
+// of a date, the time of a time of day, the moment of a date-time (both sides are in the
+// picker's time zone, so they need no shift).
+func (f *DatePicker) comparable(text string) (string, bool) {
+	moment, ok := f.parse(text)
+	if !ok {
+		return "", false
+	}
+	switch {
+	case !f.hasTime():
+		return PHPDate(moment, "Y-m-d"), true
+	case !f.hasDate():
+		return PHPDate(moment, "H:i:s"), true
+	}
+	return PHPDate(moment, "Y-m-d H:i:s"), true
 }
 
 func firstDayFor(locale string) int {
@@ -328,11 +356,13 @@ func (f *DatePicker) Dehydrate(value any, s *Scope) (any, bool) {
 // Rules are the bounds, the disabled days, and `date` (not for a time of day).
 func (f *DatePicker) Rules(s *Scope) FieldRules {
 	var own []Rule
+	// Compared by the picker's own reading of both sides (a closure rule in PHP too: Laravel's
+	// after_or_equal would read `d/m/Y` values month first).
 	if bound := f.bound(f.minDate); bound != "" {
-		own = append(own, NewRule("after_or_equal:"+bound, dateBound("after_or_equal", bound, f.parse, func(order int) bool { return order >= 0 })))
+		own = append(own, Rule{Check: dateBound("after_or_equal", bound, f.comparable, func(order int) bool { return order >= 0 })})
 	}
 	if bound := f.bound(f.maxDate); bound != "" {
-		own = append(own, NewRule("before_or_equal:"+bound, dateBound("before_or_equal", bound, f.parse, func(order int) bool { return order <= 0 })))
+		own = append(own, Rule{Check: dateBound("before_or_equal", bound, f.comparable, func(order int) bool { return order <= 0 })})
 	}
 	var days []string
 	for _, day := range f.disabledDates {
@@ -364,19 +394,20 @@ func isDate(parse func(string) (time.Time, bool)) validation.Rule {
 	})
 }
 
-// dateBound compares a value with a bound (both read as dates, times or date-times).
-func dateBound(name, bound string, parse func(string) (time.Time, bool), accept func(order int) bool) validation.Rule {
-	limit, ok := parse(bound)
+// dateBound compares a value's key with the bound's (keys sort as text), and names the
+// bound as the browser shows it.
+func dateBound(name, bound string, key func(string) (string, bool), accept func(order int) bool) validation.Rule {
+	limit, ok := key(bound)
 	return rule.Func(func(_ context.Context, field validation.Field) error {
 		text, isText := field.Value.(string)
 		if !isText || !ok {
 			return nil
 		}
-		moment, parsed := parse(text)
+		value, parsed := key(text)
 		if !parsed {
 			return nil // the `date` rule reports it
 		}
-		if !accept(moment.Compare(limit)) {
+		if !accept(strings.Compare(value, limit)) {
 			return &validation.Failure{Rule: name, Replace: map[string]string{"date": bound}}
 		}
 		return nil

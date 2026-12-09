@@ -61,8 +61,17 @@ The fixes of AlfaKit 0.2.15 that apply to the Go port.
 
 - A `DatePicker` with a day-first `Format("d/m/Y")` read and validated its own values as
   invalid dates; it now reads values in its format first (and ISO dates as before), so they
-  round-trip without swapping day and month.
-- Merged extra attributes join `class` instead of replacing it:
+  round-trip without swapping day and month. Text `MinDate` / `MaxDate` bounds are sent in the
+  picker's format (`2026-12-01` is `01/12/2026`; a time picker with seconds gets `09:00:00`;
+  the datalist is sent as given), the error names the bound in that format, and values
+  compare with the bounds by day (date), time (time of day) or moment (date-time). The bounds
+  are no longer listed as `after_or_equal:…` / `before_or_equal:…` rules.
+- A RepeatableEntry shown as a table rendered its entries once for the page's record to name
+  the columns, running their callbacks (`StateUsing`, `FormatStateUsing`, …) with the wrong
+  record; the names are now read without rendering.
+- Merged extra attributes follow PHP's `Attributes::merge()`: `class` lists are joined
+  without duplicates (a list or map class is read like Blade's `@class`), `style` is joined
+  with `; `, other attributes are replaced. This applies to field attributes and to
   `ExtraEntryWrapperAttributes(…, true)`, `ImageEntry.ExtraImgAttributes(…, true)`, an
   action's `ExtraAttributes`, `ExtraModalWindowAttributes` and
   `ExtraModalOverlayAttributes`, a column's `ExtraHeaderAttributes` and
@@ -75,9 +84,9 @@ The fixes of AlfaKit 0.2.15 that apply to the Go port.
 ### Checked
 
 - Relationship layouts send only their fields' state (not every column of the related
-  record), RepeatableEntry callbacks get the item's record, and LIKE wildcards are escaped in
-  the table, column and options searches: these were already right in the Go port, and are
-  now covered by tests.
+  record), RepeatableEntry items render with the item's record, and LIKE wildcards are
+  escaped in the table, column and options searches: these were already right in the Go
+  port, and are now covered by tests.
 
 ## [0.1.0] - 2026-12-09
 

@@ -315,3 +315,80 @@ func TestSuccessRedirectURLFollowsTheRule(t *testing.T) {
 		}
 	}
 }
+
+// TestRepeatableEntryTableNamesColumnsWithoutRendering checks that a RepeatableEntry shown as
+// a table names its columns without rendering the children for the page's record: their
+// callbacks only ever see the items' records (PHP 0.2.15, serializesChildSchema).
+func TestRepeatableEntryTableNamesColumnsWithoutRendering(t *testing.T) {
+	order := NewRecord(int64(1), map[string]any{"id": int64(1), "number": "ORD-1", "items": []any{
+		map[string]any{"id": int64(10), "name": "Pen"},
+		map[string]any{"id": int64(11), "name": "Ink"},
+	}})
+	var seen []any
+	entry := NewRepeatableEntry("items",
+		NewTextEntry("line").StateUsing(func(s *Scope) any {
+			seen = append(seen, s.Record.Key)
+			return s.Record.Text("name")
+		}),
+		NewTextEntry("name"),
+	).Table(NewTableColumn("Line"), NewTableColumn("Name"))
+	schemas := Schemas([]Component{entry}, viewScope(order, "en"), "")
+	assertJSON(t, "records seen", seen, []any{int64(10), int64(11)})
+	table, _ := schemas[0]["table"].([]Map)
+	if len(table) != 2 || table[0]["name"] != "line" || table[1]["name"] != "name" {
+		t.Errorf("table columns: %v", schemas[0]["table"])
+	}
+}
+
+// TestMergedMatchesPHPAttributesMerge checks merged() against PHP's Attributes::merge():
+// classes joined without duplicates (an array or map read like @class), styles joined with
+// "; ", other attributes replaced.
+func TestMergedMatchesPHPAttributesMerge(t *testing.T) {
+	for i, c := range []struct{ into, more, want Map }{
+		{Map{"class": "a b", "style": "color: red", "id": "x"}, Map{"class": "b c", "style": "margin: 0;", "id": "y"}, Map{"class": "a b c", "style": "color: red; margin: 0;", "id": "y"}},
+		{Map{"class": "a"}, Map{"class": map[string]any{"b": true, "c": false}}, Map{"class": "a b"}},
+		{Map{"class": "a"}, Map{"class": []any{"b", "a"}}, Map{"class": "a b"}},
+		{Map{}, Map{"class": "a"}, Map{"class": "a"}},
+		{nil, Map{"class": []any{"a", "b"}}, Map{"class": "a b"}},
+		{Map{"class": nil}, Map{"class": " a "}, Map{"class": " a "}},
+		{Map{"class": "a"}, Map{"data-x": "1"}, Map{"class": "a", "data-x": "1"}},
+		{Map{"style": "color: red;;"}, Map{"style": ""}, Map{"style": "color: red"}},
+		{Map{"style": " ; "}, Map{"style": " margin: 0 "}, Map{"style": "margin: 0"}},
+		{Map{"class": "  a\tb  "}, Map{"class": "b\nc"}, Map{"class": "a b c"}},
+	} {
+		assertJSON(t, fmt.Sprintf("case %d", i), merged(c.into, c.more), c.want)
+	}
+}
+
+// TestDatePickerBoundsUseTheFieldFormat checks PHP 0.2.15's bounds: a string minDate/maxDate is
+// sent in the field's format (the datalist is not reformatted), the error names the bound in
+// that format, and values compare by day, time of day or moment depending on the picker.
+func TestDatePickerBoundsUseTheFieldFormat(t *testing.T) {
+	scope := NewScope("admin", PanelUser{}).WithOperation(OperationCreate)
+	picker := NewDatePicker("due_on").Format("d/m/Y").MinDate("2026-12-01").MaxDate("31/12/2026").Datalist("2026-12-24")
+	schema := picker.ToSchema(&SchemaContext{Scope: scope})
+	assertJSON(t, "bounds", Map{"minDate": schema["minDate"], "maxDate": schema["maxDate"], "datalist": schema["datalist"]},
+		Map{"minDate": "01/12/2026", "maxDate": "31/12/2026", "datalist": []string{"2026-12-24"}})
+
+	form := NewForm(picker)
+	validate := func(f *Form, value string) map[string]string {
+		_, invalid, err := f.Validate(context.Background(), map[string]any{f.Fields(scope)[0].StatePath(): value}, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return FirstMessages(invalid)
+	}
+	assertJSON(t, "before min", validate(form, "30/11/2026"), map[string]string{"due_on": "The due on field must be a date after or equal to 01/12/2026."})
+	assertJSON(t, "in range", validate(form, "05/12/2026"), map[string]string{})
+	assertJSON(t, "after max", validate(form, "01/01/2027"), map[string]string{"due_on": "The due on field must be a date before or equal to 31/12/2026."})
+
+	// A time of day compares as a time: "08:59:00" is before "09:00" whatever the day.
+	times := NewForm(NewTimePicker("starts_at").Seconds(true).MinDate("09:00").MaxDate("17:30"))
+	assertJSON(t, "time schema", times.Components[0].ToSchema(&SchemaContext{Scope: scope})["minDate"], "09:00:00")
+	assertJSON(t, "time before", validate(times, "08:59:00"), map[string]string{"starts_at": "The starts at field must be a date after or equal to 09:00:00."})
+	assertJSON(t, "time in range", validate(times, "09:00:00"), map[string]string{})
+
+	// A date compares as a day: the bound's time does not matter.
+	days := NewForm(NewDatePicker("due_on").MaxDate("2026-12-05 10:00"))
+	assertJSON(t, "same day", validate(days, "2026-12-05"), map[string]string{})
+}

@@ -1,6 +1,11 @@
 package alfakit
 
-import "strconv"
+import (
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+)
 
 // fieldBase is what every field shares (PHP's Field and Component base classes): label,
 // help and hint, required, disabled, read-only, visibility, grid placement, extra
@@ -525,17 +530,96 @@ func merged(into, attributes Map) Map {
 		into = Map{}
 	}
 	for key, value := range attributes {
-		if key == "class" {
-			if existing, ok := into[key].(string); ok && existing != "" {
-				if text, ok := value.(string); ok && text != "" {
-					into[key] = existing + " " + text
-					continue
-				}
+		earlier, set := into[key]
+		set = set && earlier != nil
+		switch {
+		case key == "class" && set:
+			into[key] = joinClasses(earlier, value)
+		case key == "class" && isClassList(value):
+			into[key] = cssClasses(value)
+		case key == "style" && set:
+			first, ok1 := earlier.(string)
+			second, ok2 := value.(string)
+			if ok1 && ok2 {
+				into[key] = joinStyles(first, second)
+			} else {
+				into[key] = value
 			}
+		default:
+			into[key] = value
 		}
-		into[key] = value
 	}
 	return into
+}
+
+// isClassList reports whether a class value is a list or a map (Blade's @class).
+func isClassList(value any) bool {
+	switch value.(type) {
+	case []any, []string, map[string]any, map[string]bool:
+		return true
+	}
+	return false
+}
+
+// cssClasses is Laravel's Arr::toCssClasses: a list's names, a map's names whose value is
+// truthy (PHP) (in name order: Go maps have none of their own), joined by spaces.
+func cssClasses(value any) string {
+	var classes []string
+	addMap := func(m map[string]any) {
+		for _, name := range slices.Sorted(maps.Keys(m)) {
+			if !phpEmpty(m[name]) {
+				classes = append(classes, name)
+			}
+		}
+	}
+	switch v := value.(type) {
+	case []any:
+		for _, item := range v {
+			if text, ok := scalarText(item); ok {
+				classes = append(classes, text)
+			}
+		}
+	case []string:
+		classes = append(classes, v...)
+	case map[string]any:
+		addMap(v)
+	case map[string]bool:
+		for _, name := range slices.Sorted(maps.Keys(v)) {
+			if v[name] {
+				classes = append(classes, name)
+			}
+		}
+	default:
+		text, _ := scalarText(value)
+		return text
+	}
+	return strings.Join(classes, " ")
+}
+
+// joinClasses is PHP Attributes::joinClasses: both class values' names, without duplicates.
+func joinClasses(first, second any) string {
+	var classes []string
+	for _, value := range []any{first, second} {
+		for _, name := range strings.Fields(cssClasses(value)) {
+			if !slices.Contains(classes, name) {
+				classes = append(classes, name)
+			}
+		}
+	}
+	return strings.Join(classes, " ")
+}
+
+// joinStyles is PHP Attributes::joinStyles: the earlier style without its trailing `;`,
+// then `; ` and the later one.
+func joinStyles(first, second string) string {
+	first = strings.TrimRight(strings.TrimSpace(first), ";")
+	switch {
+	case first == "":
+		return strings.TrimSpace(second)
+	case second == "":
+		return first
+	}
+	return first + "; " + strings.TrimSpace(second)
 }
 
 // affixes are text or icons before and after an input (PHP HasAffixes), for text-like

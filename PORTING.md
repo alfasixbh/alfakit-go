@@ -294,6 +294,11 @@ cases you skip with the reason.
   reports route conflicts only when it builds its handler). There are no related-records
   (`ManageRelatedRecords`) pages, so PHP 0.2.15's check between those and nested resources
   has no counterpart.
+- Extra attributes: a `class` given as a map (`{"b": true}`, Blade's `@class`) is joined in
+  name order (Go maps have no order; PHP keeps the array's). Fields always merge their extra
+  attributes (PHP replaces unless `merge: true`), as do an action's and a column's header.
+- Date pickers read text in their own format, then ISO dates only (PHP falls back to
+  `Carbon::parse`, which reads many more formats).
 - Validation messages name nested items by their parent (`The selected tags is invalid.`),
   where PHP names the item path.
 - Forms: AlfaKit's own field texts (key-value labels, boolean Yes/No, repeater and builder

@@ -158,9 +158,12 @@ func (e *RepeatableEntry) ToSchema(ctx *SchemaContext) Map {
 		table := make([]Map, len(e.table))
 		for i, column := range e.table {
 			name := ""
+			// The child's name, read without rendering it: rendering would run its
+			// callbacks for the page's record rather than an item's.
 			if i < len(e.components) {
-				schema := e.components[i].ToSchema(&SchemaContext{Scope: s})
-				name, _ = schema["name"].(string)
+				if named, ok := e.components[i].(interface{ Name() string }); ok {
+					name = named.Name()
+				}
 			}
 			table[i] = column.schema(name, false)
 		}
