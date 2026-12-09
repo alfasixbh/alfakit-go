@@ -165,9 +165,13 @@ func (p *Panel) shared(r *web.Request, user PanelUser) Map {
 		"user":                        Map{"id": user.Key, "name": user.Name, "email": user.Email, "avatar": avatar},
 		"userMenu":                    Map{"items": []any{}, "logoutUrl": p.URL("logout")},
 		"endpoints": Map{
-			"action": p.URL("_alfakit/actions"),
-			"modal":  p.URL("_alfakit/actions/modal"),
-			"logout": p.URL("logout"),
+			"action":        p.URL("_alfakit/actions"),
+			"modal":         p.URL("_alfakit/actions/modal"),
+			"schemaRefresh": p.URL("_alfakit/schema/refresh"),
+			"schemaOptions": p.URL("_alfakit/schema/options"),
+			"upload":        p.URL("_alfakit/uploads"),
+			"uploadDestroy": p.URL("_alfakit/uploads"),
+			"logout":        p.URL("logout"),
 			// Not served yet. @alfakit/react before 0.2.13 re-renders forever when these are
 			// missing; the bell stays hidden without `databaseNotifications`, so nothing calls them.
 			"notifications":           p.URL("_alfakit/notifications"),

@@ -14,7 +14,12 @@ idiomatic Go.
   - core: `scope.go` (per-request context), `record.go`, `component.go` (`Component`, `Field`,
     generated keys), `field.go` (the shared field base), `validation.go` (Laravel Go's rules over
     a runtime struct), `labels.go`, `json.go` (omit-default helpers, column normalisation).
-  - forms: `form.go`, `text_input.go`, `textarea.go`, `select.go`, `toggle.go`;
+  - forms: `form.go`, `form_state.go` (`StateUpdate` for AfterStateUpdated), `text_input.go`,
+    `textarea.go`, `select.go`, `options.go`, `toggle.go`, `choices.go`, `pickers.go`,
+    `scalar_fields.go`, `slider.go`, `collections.go`, `icon_picker.go`, `repeater.go`,
+    `hidden.go`, `file_upload.go`, `editors.go` (with `sanitize.go`, `markdown.go`),
+    `modal_table_select.go`, `translatable.go`; endpoints `schema_endpoints.go`
+    (`_alfakit/schema/refresh`, `/options`) and `uploads.go` (`_alfakit/uploads`);
     layout: `section.go`, `grid.go`.
   - tables: `table.go`, `table_state.go`, `text_column.go` (also the `Column` interface);
     data: `source.go` (`DataSource`, `ListQuery`, `Constraint`), `table_source.go`.
