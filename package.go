@@ -13,9 +13,12 @@ import (
 //
 // The commands (`laravel list alfakit` and `laravel list make` show them):
 //
-//   - alfakit:install [--panel=admin] [--path=] [--brand=] [--force] [--no-npm]: the
-//     frontend entry, stylesheet and root view, the npm packages, a panel (admin/admin.go) with
-//     its sign-in page, models/panel_user.go and the panel's routes in routes/web.go.
+//   - alfakit:install [--renderer=react|vue|svelte] [--panel=admin] [--path=] [--brand=]
+//     [--force] [--no-npm]: the frontend entry, stylesheet and root view, the npm packages
+//     (and for Vue and Svelte the framework, its Vite plugin and svelte.config.js), a panel
+//     (admin/admin.go) with its sign-in page, models/panel_user.go and the panel's routes in
+//     routes/web.go. Without --renderer it keeps the installed renderer, else reads package.json
+//     (@inertiajs/vue3, @inertiajs/svelte), else uses React.
 //   - make:alfakit-panel ID [--path=] [--brand=] [--force]: another panel.
 //   - make:alfakit-resource NAME [--panel=admin] [--table=] [--generate] [--view]
 //     [--soft-deletes] [--nested=PARENT] [--force]: a resource, registered on the panel; with

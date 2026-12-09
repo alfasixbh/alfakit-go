@@ -1,0 +1,6 @@
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+
+// @alfakit/svelte's components are Svelte files with TypeScript: vitePreprocess compiles them.
+export default {
+    preprocess: vitePreprocess({ script: true }),
+};

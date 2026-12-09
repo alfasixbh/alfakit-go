@@ -8,7 +8,8 @@ import (
 
 func TestAddPackagesKeepsTheFileValidAndSorted(t *testing.T) {
 	source := "{\n    \"private\": true,\n    \"dependencies\": {\n        \"react\": \"^19.3.0\",\n        \"vite\": \"^8\"\n    },\n    \"devDependencies\": {\n        \"typescript\": \"^5\"\n    }\n}\n"
-	updated, err := addPackages(source)
+	react := renderers["react"].packages
+	updated, err := addPackages(source, react)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -16,38 +17,128 @@ func TestAddPackagesKeepsTheFileValidAndSorted(t *testing.T) {
 	if err := json.Unmarshal([]byte(updated), &parsed); err != nil {
 		t.Fatalf("not JSON: %v\n%s", err, updated)
 	}
-	if !strings.Contains(updated, "        \"@alfakit/react\": \""+AlfakitReactVersion+"\",\n        \"react\": \"^19.3.0\",\n        \"tw-animate-css\": \""+TwAnimateVersion+"\",\n        \"vite\": \"^8\"\n    },\n    \"devDependencies\"") {
+	if !strings.Contains(updated, "        \"@alfakit/react\": \""+AlfakitVersion+"\",\n        \"react\": \"^19.3.0\",\n        \"tw-animate-css\": \""+TwAnimateVersion+"\",\n        \"vite\": \"^8\"\n    },\n    \"devDependencies\"") {
 		t.Errorf("unexpected package.json:\n%s", updated)
 	}
-	again, _ := addPackages(updated)
+	again, _ := addPackages(updated, react)
 	if again != updated {
 		t.Error("added the packages twice")
 	}
-	if _, err := addPackages("{}"); err == nil {
+	if _, err := addPackages("{}", react); err == nil {
 		t.Error("a package.json without dependencies should ask for a manual edit")
 	}
-	if dev, _ := addPackages("{\n  \"devDependencies\": {\"@alfakit/react\": \"1\", \"tw-animate-css\": \"1\"}\n}"); !strings.Contains(dev, "devDependencies") {
+	if dev, _ := addPackages("{\n  \"devDependencies\": {\"@alfakit/react\": \"1\", \"tw-animate-css\": \"1\"}\n}", react); !strings.Contains(dev, "devDependencies") {
 		t.Error("packages in devDependencies count")
 	}
 }
 
 func TestAddViteInput(t *testing.T) {
+	entry := renderers["react"].entry
 	cases := map[string]string{
-		"input: 'resources/js/app.tsx',":                            "input: ['resources/js/app.tsx', '" + Entry + "'],",
-		"input: ['resources/css/app.css', 'resources/js/app.tsx'],": "input: ['resources/css/app.css', 'resources/js/app.tsx', '" + Entry + "'],",
-		"input: [\n    \"resources/js/app.tsx\",\n],":               "input: [\n    \"resources/js/app.tsx\",\n    \"" + Entry + "\",\n],",
+		"input: 'resources/js/app.tsx',":                            "input: ['resources/js/app.tsx', '" + entry + "'],",
+		"input: ['resources/css/app.css', 'resources/js/app.tsx'],": "input: ['resources/css/app.css', 'resources/js/app.tsx', '" + entry + "'],",
+		"input: [\n    \"resources/js/app.tsx\",\n],":               "input: [\n    \"resources/js/app.tsx\",\n    \"" + entry + "\",\n],",
 	}
 	for source, want := range cases {
-		got, err := addViteInput(source)
+		got, err := addViteInput(source, entry)
 		if err != nil || got != want {
 			t.Errorf("addViteInput(%q) = %q, %v; want %q", source, got, err, want)
 		}
-		if again, _ := addViteInput(got); again != got {
+		if again, _ := addViteInput(got, entry); again != got {
 			t.Errorf("added the entry twice: %q", again)
 		}
 	}
-	if _, err := addViteInput("export default {}"); err == nil {
+	if _, err := addViteInput("export default {}", entry); err == nil {
 		t.Error("a config without inputs should ask for a manual edit")
+	}
+}
+
+func TestAddViteInputTellsTheVueEntryFromReacts(t *testing.T) {
+	source := "input: ['resources/js/app.tsx', 'resources/js/alfakit/app.tsx'],"
+	got, err := addViteInput(source, renderers["vue"].entry)
+	if want := "input: ['resources/js/app.tsx', 'resources/js/alfakit/app.tsx', 'resources/js/alfakit/app.ts'],"; err != nil || got != want {
+		t.Errorf("got %q, %v; want %q", got, err, want)
+	}
+}
+
+// starterVite is the plugins part of Laravel Go's vite.config.ts.
+const starterVite = `import inertia from '@inertiajs/vite';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import laravel from 'laravel-vite-plugin';
+import { defineConfig, lazyPlugins } from 'vite-plus';
+
+export default defineConfig({
+    plugins: lazyPlugins(() => [
+        laravel({
+            input: ['resources/css/app.css', 'resources/js/app.tsx'],
+        }),
+        inertia(),
+        react(),
+        tailwindcss(),
+    ]),
+});
+`
+
+func TestAddVitePlugin(t *testing.T) {
+	vue, err := addVitePlugin(starterVite, renderers["vue"].plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{
+		"import react from '@vitejs/plugin-react';\nimport vue from '@vitejs/plugin-vue';\nimport laravel",
+		"        react(),\n        vue(),\n        tailwindcss(),",
+	} {
+		if !strings.Contains(vue, part) {
+			t.Errorf("missing %q:\n%s", part, vue)
+		}
+	}
+	if again, _ := addVitePlugin(vue, renderers["vue"].plugin); again != vue {
+		t.Error("added the plugin twice")
+	}
+
+	svelte, err := addVitePlugin(starterVite, renderers["svelte"].plugin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{
+		"import inertia from '@inertiajs/vite';\nimport { svelte } from '@sveltejs/vite-plugin-svelte';\nimport tailwindcss",
+		"        react(),\n        svelte(),\n",
+	} {
+		if !strings.Contains(svelte, part) {
+			t.Errorf("missing %q:\n%s", part, svelte)
+		}
+	}
+
+	// A plain `plugins: [` without semicolons or a framework plugin.
+	plain := "import laravel from 'laravel-vite-plugin'\n\nexport default {\n  plugins: [\n    laravel({ input: [] }),\n  ],\n}\n"
+	got, err := addVitePlugin(plain, renderers["vue"].plugin)
+	if want := "import vue from '@vitejs/plugin-vue'\nimport laravel from 'laravel-vite-plugin'\n\nexport default {\n  plugins: [\n    vue(),\n    laravel({ input: [] }),\n  ],\n}\n"; err != nil || got != want {
+		t.Errorf("got %q, %v; want %q", got, err, want)
+	}
+	if _, err := addVitePlugin("export default { plugins: [laravel()] }\n", renderers["vue"].plugin); err == nil {
+		t.Error("plugins on one line should ask for a manual edit")
+	}
+	if _, err := addVitePlugin("export default {}", renderers["vue"].plugin); err == nil {
+		t.Error("a config without plugins should ask for a manual edit")
+	}
+}
+
+func TestDetectFromPackageJSON(t *testing.T) {
+	cases := map[string]string{
+		`{}`: "react",
+		`{"dependencies": {"@inertiajs/react": "^3"}}`:                            "react",
+		`{"dependencies": {"@inertiajs/vue3": "^3"}}`:                             "vue",
+		`{"devDependencies": {"@inertiajs/svelte": "^3"}}`:                        "svelte",
+		`{"dependencies": {"@inertiajs/react": "^3", "@inertiajs/vue3": "^3"}}`:   "vue",
+		`{"dependencies": {"@inertiajs/react": "^3", "@alfakit/svelte": "^0.2"}}`: "svelte",
+		`{"dependencies": {"@inertiajs/vue3": "^3", "@alfakit/react": "^0.2"}}`:   "react",
+		`not json`: "react",
+	}
+	for source, want := range cases {
+		if got := detectFromPackageJSON(source); got != want {
+			t.Errorf("detectFromPackageJSON(%s) = %s; want %s", source, got, want)
+		}
 	}
 }
 

@@ -1,0 +1,26 @@
+import '../../css/alfakit.css';
+import { createAlfakit } from '@alfakit/svelte';
+[[- if .ErrorPage]]
+import Error from '../pages/Error.svelte';
+[[- end]]
+
+/**
+ * AlfaKit's panel entry, loaded by resources/views/alfakit.html (the panels' root view).
+ *
+ * Components in ./fields, ./columns, ./entries, ./widgets, ./pages, ./components and
+ * ./blocks register themselves under their file name (fields/ColorWheel.svelte renders the
+ * `ColorWheel` field type) and load only when a page uses them. Register anything else, or
+ * override a file, under `components`/`pages`.
+ */
+void createAlfakit({
+    discover: import.meta.glob('./{fields,columns,entries,widgets,pages,components,blocks}/**/*.svelte'),
+    components: {
+        // 'map-picker': MapPicker,
+    },
+    pages: {
+[[- if .ErrorPage]]
+        // The panels render 403 and 404 responses with the application's Error page.
+        Error,
+[[- end]]
+    },
+});

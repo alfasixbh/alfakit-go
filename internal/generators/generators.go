@@ -5,7 +5,7 @@
 //
 // | Command | What it does |
 // | --- | --- |
-// | alfakit:install | The frontend (npm packages, entry, stylesheet, root view) and a panel |
+// | alfakit:install [--renderer=react|vue|svelte] | The frontend (npm packages, entry, stylesheet, root view) for a renderer, and a panel |
 // | make:alfakit-panel ID | Another panel |
 // | make:alfakit-resource NAME [--generate] | A resource; its form, table and infolist read from the database with --generate |
 // | make:alfakit-page NAME | A custom page |
@@ -14,7 +14,8 @@
 // | make:alfakit-user | A user who can sign in |
 // | alfakit:doctor | Checks the setup |
 //
-// The files they write come from the stubs folder; the column mapping of --generate is in
+// The renderers (React, Vue, Svelte) and what each needs are in renderer.go. The files they
+// write come from the stubs folder; the column mapping of --generate is in
 // columns.go. Every Go file they write or change is formatted and must keep the application
 // compiling: Go compiles every file of a package, so nothing is written "for later".
 package generators
@@ -39,16 +40,6 @@ import (
 var stubFiles embed.FS
 
 var stubTemplates = template.Must(template.New("").Delims("[[", "]]").ParseFS(stubFiles, "stubs/*.stub"))
-
-// AlfakitReactVersion is the @alfakit/react version alfakit:install adds to package.json.
-const AlfakitReactVersion = "^0.2.14"
-
-// TwAnimateVersion is the tw-animate-css version alfakit:install adds (AlfaKit's styles
-// import it).
-const TwAnimateVersion = "^1.4.0"
-
-// Entry is the panels' frontend entry, which the root view and Vite load.
-const Entry = "resources/js/alfakit/app.tsx"
 
 // Package registers AlfaKit's commands in a Laravel Go application.
 type Package struct{}
