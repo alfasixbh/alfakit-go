@@ -43,7 +43,7 @@ authorisation and queries stay in Go on the server. The PHP package is the refer
 ```bash
 laravel new my-app --go
 cd my-app
-go get github.com/alfasixbh/alfakit-go@v0.1.0
+go get github.com/alfasixbh/alfakit-go@v0.2.0
 ```
 
 Register AlfaKit's commands in `bootstrap/app.go`:
