@@ -293,7 +293,7 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 		return web.Redirect(p.URL("profile"))
 
 	case page == pageEmailVerification && name == "resend" && p.auth.emailVerification != nil:
-		if err := p.users.sendVerify(r, p.auth.emailVerification); err != nil {
+		if err := p.users.sendVerify(r, p.auth.verificationRoute, p.auth.emailVerification); err != nil {
 			return web.Fail(err)
 		}
 		notify(r, name, t.T("auth.email_verification.sent"))

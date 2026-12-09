@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/web"
 )
 
@@ -127,10 +128,11 @@ type Panel struct {
 	notifiableType        string
 }
 
-// NewPanel returns a panel for the application's user model U, which *U implements
-// [HasPanelUser]: `alfakit.NewPanel[models.User]("admin")`. The panel reads the signed-in
+// NewPanel returns a panel for the application's user model U, which implements Laravel Go's
+// auth.Authenticatable (and auth.MustVerifyEmail for [Panel.EmailVerification]) and whose
+// pointer *U implements [HasPanelUser]: `alfakit.NewPanel[models.User]("admin")`. The panel reads the signed-in
 // user with `r.User[U]()`, so the web middleware must authenticate U (`auth.Session[U]`).
-func NewPanel[U any, P interface {
+func NewPanel[U auth.Authenticatable, P interface {
 	*U
 	HasPanelUser
 }](id string) *Panel {

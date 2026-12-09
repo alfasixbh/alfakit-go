@@ -104,7 +104,7 @@ node tests/browser/smoke.mjs http://127.0.0.1:<yours>
 ```
 
 `gofmt -l .` must print nothing. Laravel Go's source and docs are in
-`~/go/pkg/mod/go.laravel.com@v0.2.0` (`docs/*.md`): read them rather than guessing APIs.
+`~/go/pkg/mod/go.laravel.com@v0.3.0` (`docs/*.md`): read them rather than guessing APIs.
 Playwright comes from `~/Herd/alfakit/e2e` (read-only use).
 
 ## Design rules

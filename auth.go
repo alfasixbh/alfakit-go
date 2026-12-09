@@ -2,14 +2,21 @@ package alfakit
 
 import (
 	"context"
+	"crypto/sha1"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
 	"fmt"
-	"reflect"
+	"net/http"
 	"strings"
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
+	"go.laravel.com/urls"
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
 )
@@ -71,13 +78,13 @@ type userFuncs struct {
 	login         func(r *web.Request, user HasPanelUser, remember bool) error
 	resetPassword func(r *web.Request, email, token, password string) error
 	sendReset     func(r *web.Request, email string, send SendLink) error
-	sendVerify    func(r *web.Request, send SendLink) error
+	sendVerify    func(r *web.Request, route string, send SendLink) error
 	verifyEmail   func(r *web.Request) error
 	emailVerified func(r *web.Request) bool
 	uniqueEmail   func(r *web.Request, ignoreCurrent bool) validation.Rule
 }
 
-func userFuncsFor[U any, P interface {
+func userFuncsFor[U auth.Authenticatable, P interface {
 	*U
 	HasPanelUser
 }]() userFuncs {
@@ -114,22 +121,45 @@ func userFuncsFor[U any, P interface {
 				return send(ctx, panelUser(user), link)
 			})
 		},
-		sendVerify: func(r *web.Request, send SendLink) error {
+		sendVerify: func(r *web.Request, route string, send SendLink) error {
 			user := r.User[U]()
 			if user == nil {
 				return auth.ErrUnauthenticated
 			}
-			return auth.SendVerificationLinkWith(r, user, func(ctx context.Context, user *U, link string) error {
-				return send(ctx, panelUser(user), link)
-			})
+			verifiable, err := mustVerifyEmail(user)
+			if err != nil || verifiable.HasVerifiedEmail() {
+				return err
+			}
+			link, err := urls.TemporarySignedRoute(r, route, verificationLifetime, "id", verifiable.AuthIdentifier(), "hash", emailHash(verifiable.EmailForVerification()))
+			if err != nil {
+				return err
+			}
+			return send(r.Context(), panelUser(user), link)
 		},
 		verifyEmail: func(r *web.Request) error {
-			_, err := auth.VerifyEmail[U](r)
-			return err
+			user := r.User[U]()
+			if user == nil {
+				return auth.ErrUnauthenticated
+			}
+			verifiable, err := mustVerifyEmail(user)
+			if err != nil {
+				return err
+			}
+			if err := checkVerificationLink(r, verifiable.AuthIdentifier(), verifiable.EmailForVerification()); err != nil {
+				return err
+			}
+			if verifiable.HasVerifiedEmail() {
+				return nil
+			}
+			return model.Update(r.Context(), user, db.Values{"email_verified_at": date.Now(r.Context())})
 		},
 		emailVerified: func(r *web.Request) bool {
 			user := r.User[U]()
-			return user == nil || hasVerifiedEmail(reflect.ValueOf(user).Elem())
+			if user == nil {
+				return true
+			}
+			verifiable, err := mustVerifyEmail(user)
+			return err != nil || verifiable.HasVerifiedEmail()
 		},
 		uniqueEmail: func(r *web.Request, ignoreCurrent bool) validation.Rule {
 			unique := model.Unique[U]("email")
@@ -141,23 +171,45 @@ func userFuncsFor[U any, P interface {
 	}
 }
 
-// hasVerifiedEmail reads a user's verification as Laravel Go's auth does: an EmailVerified
-// bool, or an EmailVerifiedAt time that is set. A user without either has nothing to verify.
-func hasVerifiedEmail(user reflect.Value) bool {
-	if field := user.FieldByName("EmailVerified"); field.IsValid() && field.Kind() == reflect.Bool {
-		return field.Bool()
+// mustVerifyEmail is the user as Laravel Go's email verification reads it: the user type must
+// implement auth.MustVerifyEmail (HasVerifiedEmail and EmailForVerification, value receivers)
+// for a panel with EmailVerification.
+func mustVerifyEmail[U any](user *U) (auth.MustVerifyEmail, error) {
+	verifiable, ok := any(*user).(auth.MustVerifyEmail)
+	if !ok {
+		return nil, fmt.Errorf("alfakit: email verification needs %T to implement auth.MustVerifyEmail (HasVerifiedEmail and EmailForVerification)", *user)
 	}
-	field := user.FieldByName("EmailVerifiedAt")
-	if !field.IsValid() {
-		return true
+	return verifiable, nil
+}
+
+// verificationLifetime is how long a verification link works, as Laravel Go's own links.
+const verificationLifetime = time.Hour
+
+// emailHash is the {hash} of a verification link: the SHA-1 of the email address, as
+// Laravel Go's links have it.
+func emailHash(email string) string {
+	sum := sha1.Sum([]byte(email))
+	return hex.EncodeToString(sum[:])
+}
+
+// checkVerificationLink checks a verification link's signature and that its {id} and {hash}
+// are the signed-in user's, as Laravel Go's auth.VerifyEmail does.
+func checkVerificationLink(r *web.Request, id, email string) error {
+	switch err := urls.Verify(r, r.URL); {
+	case errors.Is(err, urls.ErrExpired):
+		return &web.Error{Status: http.StatusForbidden, Message: "This link has expired.", Err: err}
+	case errors.Is(err, urls.ErrInvalidSignature):
+		return &web.Error{Status: http.StatusForbidden, Message: "Invalid signature.", Err: err}
+	case err != nil:
+		return err
 	}
-	switch value := field.Interface().(type) {
-	case *time.Time:
-		return value != nil && !value.IsZero()
-	case time.Time:
-		return !value.IsZero()
+	matches := func(name, expected string) int {
+		return subtle.ConstantTimeCompare([]byte(r.PathValue(name)), []byte(expected))
 	}
-	return true
+	if matches("id", id)&matches("hash", emailHash(email)) != 1 {
+		return auth.ErrInvalidVerificationLink
+	}
+	return nil
 }
 
 // Login serves the panel's own sign-in page at `/{panel}/login` (an AlfaKit page).

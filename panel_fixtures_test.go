@@ -3,6 +3,7 @@ package alfakit
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,6 +22,10 @@ import (
 type fxUser struct{ ID int64 }
 
 func (*fxUser) PanelUser() PanelUser { return ada() }
+
+func (u fxUser) AuthIdentifier() string  { return fmt.Sprint(u.ID) }
+func (fxUser) AuthPassword() string      { return "" }
+func (fxUser) AuthRememberToken() string { return "" }
 
 func ada() PanelUser { return PanelUser{Key: int64(1), Name: "Ada Admin", Email: "ada@example.com"} }
 

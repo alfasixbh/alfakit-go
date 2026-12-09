@@ -6,7 +6,7 @@ ignore ./node_modules
 
 require (
 	github.com/alfasixbh/alfakit-go v0.0.0
-	go.laravel.com v0.2.0
+	go.laravel.com v0.3.0
 )
 
 require (
