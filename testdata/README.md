@@ -37,6 +37,12 @@ behaviour where a fixture encodes the old one:
   `https://evil.example/x` is the old open redirect. The fixture tests compare only the page the
   browser ends on (unchanged); `fixes_0_1_1_test.go` `TestSuccessRedirectURLFollowsTheRule`
   expects no redirect (back) for that URL.
+- `forms/DatePicker.json` `all_options`, `with_record`, `forms/DateTimePicker.json`
+  `bounds_and_locale`, `forms/TimePicker.json` `bounds_and_steps`: the bounds are closure
+  rules since 0.2.15, so the expected `after_or_equal:…` / `before_or_equal:…` names are
+  dropped, and TimePicker's string bounds are sent in its `H:i:s` format (`09:00:00`,
+  `17:30:00`, the fixture has `09:00`, `17:30`); `fields_fixtures_test.go`
+  `fieldFixedSince015` patches the expectations.
 - `tables/Table.json` `search: like wildcards are escaped` already expected escaped wildcards.
 
 Tests compare parsed JSON (key order and number types do not matter). When a fixture and
