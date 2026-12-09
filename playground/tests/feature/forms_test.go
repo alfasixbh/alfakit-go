@@ -230,3 +230,21 @@ func TestUploadPolicies(t *testing.T) {
 	jsonClient(client).DeleteJSON("/admin/_alfakit/uploads", map[string]any{"key": key}).AssertOK()
 	client.Disk("local").AssertMissing("alfakit-tmp/" + name).AssertMissing("alfakit-tmp/" + name + ".json")
 }
+
+// TestPagesBuildTheFormForTheirState checks that conditions see the page's own state: a
+// published item's edit page shows the publish date.
+func TestPagesBuildTheFormForTheirState(t *testing.T) {
+	client := showcase(t)
+	now := time.Now().UTC()
+	if err := db.Table("showcase_items").Insert(client.Context(), db.Values{"title": "Out", "status": "published", "published_at": "2026-02-03 10:30:00", "created_at": now, "updated_at": now}); err != nil {
+		t.Fatal(err)
+	}
+	page := client.Get("/admin/showcase-items/1/edit").AssertOK()
+	if !strings.Contains(string(mustJSON(t, page.Prop[any]("page.content.0.components"))), `"statePath":"published_at"`) {
+		t.Error("published_at is hidden on a published item's edit page")
+	}
+	create := client.Get("/admin/showcase-items/create").AssertOK()
+	if strings.Contains(string(mustJSON(t, create.Prop[any]("page.content.0.components"))), `"statePath":"published_at"`) {
+		t.Error("published_at is shown on the create page")
+	}
+}
