@@ -174,9 +174,10 @@ await check('file uploads', async () => {
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await toast('Saved')
   await page.reload()
-  const files = await page.locator('[data-slot="file-upload"], body').first().innerText()
-  if (!/covers\/|\.png/.test(files)) throw new Error('cover not listed after save')
-  if (!/\.txt/.test(files)) throw new Error('attachment not listed after save')
+  // The page renders after the load event (Inertia loads the page component on demand), so
+  // reading the text at once can see an empty page on a slow machine: wait for the files.
+  await page.getByText(/covers\/|\.png/).first().waitFor({ timeout: 10000 }).catch(() => { throw new Error('cover not listed after save') })
+  await page.getByText(/\.txt/).first().waitFor({ timeout: 10000 }).catch(() => { throw new Error('attachment not listed after save') })
 })
 
 await check('uploads refuse forged types', async () => {
