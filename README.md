@@ -7,7 +7,7 @@ Admin panels for [Laravel Go](https://laravel.com), drawn by AlfaKit's React, Vu
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
 ![Status: beta](https://img.shields.io/badge/status-beta-F47A22.svg)
 
-> **Beta.** This is the first release, v0.1.0. The API can change between v0.x releases, and part
+> **Beta.** This is v0.2.0: React, Vue and Svelte, and SQLite, PostgreSQL, MySQL and MariaDB. The API can change between v0.x releases, and part
 > of the PHP package is not ported yet (see [Feature status](#feature-status)). Laravel Go itself
 > is pre-1.0. Try it, and please report what breaks.
 
