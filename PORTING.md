@@ -88,6 +88,14 @@ idiomatic Go.
   `playground/`: it runs `./app queue:work --stop-when-empty` to send the emails). Run each
   browser script on a freshly seeded database.
 
+- `package.go` and `internal/generators/`: the Artisan-style commands an application gets
+  from `alfakit.Package()` (`alfakit:install`, `make:alfakit-panel`, `make:alfakit-resource`,
+  `-page`, `-widget`, `-relation-manager`, `-user`, `alfakit:doctor`). Stubs are embedded
+  `*.stub` templates (`[[ ]]` delimiters); Go sources are edited through `go/ast` and
+  `go/format`, never by text, and every edit is idempotent. `generators_test.go` builds each
+  command against `testdata/app` and compiles the result; `scripts/fresh-app.sh` proves the
+  whole flow on a fresh `laravel new --go` app (with `scripts/generated-app.mjs`).
+
 One package, not one per area: forms, tables and actions refer to each other (a section has
 header actions, a table has row actions, an action has a form), which Go's packages cannot
 do in a cycle.
@@ -184,6 +192,19 @@ Then add the fixture's cases to the table in the area's `*_fixtures_test.go`, an
 cases you skip with the reason.
 
 ## Known divergences from the PHP JSON (to close as areas are ported)
+
+- Laravel Go 0.3.0. Panel users implement `auth.Authenticatable` (and `auth.MustVerifyEmail`
+  for email verification); the panel builds and checks verification links itself.
+- Endpoints: the panel prop advertises only routes the module serves. Not ported, so not
+  advertised: `schemaDeferred`, `tableTotals`, `tableViews`, `tableCells`, `pageCall`,
+  `undo`, `dashboardLayout`, `conflicts`, `uploadChunks` and `shortcuts`
+  (`TestEveryAdvertisedEndpointIsServed` in the playground checks the rest).
+- Files: a form's uploads (FileUpload) and inserted editor images (RichEditor,
+  MarkdownEditor) are moved into place only after the record is written
+  (`Form.ValidateForSave` + `FileChanges.Commit`); when the write fails they stay temporary
+  and the record's old files are kept. Editor images are checked as PHP does (raster images
+  of the accepted types and size, the user's own uploads). Attachment providers and private
+  attachment URLs are not ported.
 
 - Widgets: ids are given (`NewStatsOverviewWidget("post-stats")`), PHP derives them from the
   class (`fx-widgets-kpi-stats`); no `live()` (realtime), customizable dashboards, page
