@@ -31,7 +31,12 @@ server. The PHP package is the reference: types keep its class names, constructo
 - Go 1.27 or newer
 - Laravel Go 0.3 (`go.laravel.com v0.3.0`) and the Laravel installer with Laravel Go support
 - Node and npm, for the frontend build
-- SQLite, PostgreSQL or MySQL, as your application already uses
+- SQLite, PostgreSQL, MySQL or MariaDB, as your application already uses (the tests run on
+  SQLite, PostgreSQL 17, MySQL 8 and MariaDB 11). Register the driver your `DATABASE_URL`
+  names in `bootstrap/app.go` (`sqlite.Driver`, `postgres.Driver` or `mysql.Driver`, which
+  also opens `mariadb://` URLs). Table search ignores case on every database. SQLite stores
+  JSON as text, so `--generate` sees a JSON column only on the other databases (a
+  `KeyValue` there, a `Textarea` on SQLite).
 
 ## Install
 
@@ -99,6 +104,22 @@ setup and says how to fix what is missing.
 | `make:alfakit-widget <Name> [--panel=admin] [--force]` | A stats widget, on the panel's dashboard |
 | `make:alfakit-user [--name=] [--email=] [--password=]` | A user who can sign in (the password can also come from `ALFAKIT_USER_PASSWORD`) |
 | `alfakit:doctor [--strict]` | Checks the setup and says how to fix each failure |
+
+`--generate` maps each column as the PHP generator does:
+
+| Column | Form field | Table column | Filter |
+| --- | --- | --- | --- |
+| `…_id` with a table (foreign key or guessed) | `Select` `.Relationship(…).Searchable().Preload()` | `TextColumn("rel.title")` searchable, sortable | `SelectFilter` `.Relationship(…)` |
+| boolean, `tinyint(1)`, `is_…`/`has_…` | `Toggle` | `IconColumn.Boolean()` | `TernaryFilter` |
+| `json`, `jsonb` | `KeyValue` (source `CastJSON`) | not listed | |
+| text named `body`, `content`, `…_html` | `RichEditor` | `TextColumn` tags stripped, `Limit(50)` | |
+| other text | `Textarea` | `TextColumn.Limit(50)` | |
+| `date` / `datetime`, `timestamp` / `time` | `DatePicker` / `DateTimePicker` / `TimePicker` | `Date()` / `DateTime()` / `Time()`, sortable | |
+| integer / decimal | `TextInput.Integer()` / `.Numeric()` | `Numeric().Sortable()` | |
+| `…email…` / `…_url`, `website` | `TextInput.Email()` / `.URL()` | searchable | |
+| `…image…`, `avatar`, `photo`, `logo` | `FileUpload.Image()` | `ImageColumn` | |
+| `…color…`, `…colour…` | `ColorPicker` | `ColorColumn` | |
+| other strings | `TextInput.MaxLength(n)` | searchable (sortable for `name`, `title`, `email`, `slug`) | |
 
 A resource in full:
 

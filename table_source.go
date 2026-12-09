@@ -245,16 +245,7 @@ func (t *TableSource) relatedQuery(relation *BelongsTo, constraints []Constraint
 func (t *TableSource) search(q *db.Query, table string, columns []string, term string, follow bool) *db.Query {
 	pattern := "%" + escapeLike(term) + "%"
 	return q.WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
-		dialect := conn.Dialect()
-		like := func(column string) string {
-			if dialect == db.MySQL || dialect == db.MariaDB {
-				return "lower(" + dialect.Quote(column) + ") like lower(?) escape '!'"
-			}
-			if dialect == db.Postgres {
-				return "cast(" + dialect.Quote(column) + " as text) ilike ? escape '!'"
-			}
-			return dialect.Quote(column) + " like ? escape '!'"
-		}
+		like := func(column string) string { return likeSQL(conn.Dialect(), column) }
 		for _, column := range columns {
 			name, attribute, nested := strings.Cut(column, ".")
 			if !nested {
@@ -272,6 +263,21 @@ func (t *TableSource) search(q *db.Query, table string, columns []string, term s
 		}
 		return group
 	})
+}
+
+// likeSQL is a case-insensitive `like` of a column, its `%`, `_` and `!` escaped by `!`, as
+// the PHP package's SearchQuery::contains writes it: `ilike` on the column as text on
+// PostgreSQL (whose `like` tells case apart and won't compare numbers), `lower()` on MySQL
+// and MariaDB (a binary or `_bin` collation tells case apart), and SQLite's `like`, which
+// ignores ASCII case.
+func likeSQL(dialect db.Dialect, column string) string {
+	switch dialect {
+	case db.MySQL, db.MariaDB:
+		return "lower(" + dialect.Quote(column) + ") like lower(?) escape '!'"
+	case db.Postgres:
+		return "cast(" + dialect.Quote(column) + " as text) ilike ? escape '!'"
+	}
+	return dialect.Quote(column) + " like ? escape '!'"
 }
 
 func escapeLike(text string) string {
@@ -481,7 +487,7 @@ func (t *TableSource) Options(ctx context.Context, query OptionsQuery) ([]Option
 	q := db.Table(relation.Table).Select(relation.OwnerKey, title).OrderBy(title)
 	if search := strings.TrimSpace(query.Search); search != "" {
 		q = q.WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
-			return group.WhereRaw(conn.Dialect().Quote(title)+" like ? escape '!'", "%"+escapeLike(search)+"%")
+			return group.WhereRaw(likeSQL(conn.Dialect(), title), "%"+escapeLike(search)+"%")
 		})
 	}
 	if len(query.Keys) > 0 {

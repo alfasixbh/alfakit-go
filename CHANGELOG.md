@@ -8,6 +8,41 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+### Added
+
+- The tests run on MySQL, MariaDB and PostgreSQL as well as SQLite:
+  `ALFAKIT_TEST_DATABASE_URL=mariadb://root@127.0.0.1:3306/ go test ./...` (module and
+  playground) gives each test a scratch database of its own. CI runs the module's and the
+  playground's tests on PostgreSQL 17, MySQL 8 and MariaDB 11, and the browser scripts on
+  SQLite, PostgreSQL 17 and MySQL 8.
+- The playground registers the SQLite, MySQL/MariaDB and PostgreSQL drivers: `DATABASE_URL`
+  picks one. `scripts/fresh-app.sh` takes `ALFAKIT_DATABASE_URL` to prove the generators on
+  MySQL, MariaDB or PostgreSQL.
+- `StripTags` and `StripTagsState` (PHP `trim(strip_tags(…))`), which generated tables use to
+  list rich text as plain text.
+
+### Changed
+
+- `make:alfakit-resource --generate` writes what the PHP generator writes: a `KeyValue`
+  (with `Cast(…, CastJSON)` on the source) for JSON columns, a `FileUpload` with `Image()`
+  for image columns, `Preload()` on relationship selects, `MaxLength(255)` on strings
+  without a length, `Required()` on every non-nullable column with the column's literal
+  default as `Default(…)`, a `SelectFilter` per relationship and a `TernaryFilter` per
+  boolean, searchable relationship columns, and sortable text columns only for `name`,
+  `title`, `email` and `slug`. Boolean columns get `Cast(…, CastBoolean)`, tables without
+  `created_at`/`updated_at` get `WithoutTimestamps()`, and the related source of a relation
+  manager or nested resource gets the same casts. Column names are read as PHP reads them
+  (`email_address` is an email, `profile_photo` an image), and records are titled by
+  `name`, `title`, `label`, `full_name`, `email`, `subject`, `slug` or `code`.
+
+### Fixed
+
+- Searching the options of a relationship select, a relationship filter and an
+  associate/attach modal ignores case on PostgreSQL (`ilike`) and on MySQL and MariaDB with
+  a case-sensitive collation (`lower()`), as table search already did.
+- `--generate` reads MariaDB's JSON columns as JSON: MariaDB reports them as `longtext`
+  with a `json_valid` check.
+
 ## [0.1.1] - 2026-12-09
 
 The fixes of AlfaKit 0.2.15 that apply to the Go port.

@@ -410,7 +410,7 @@ func (s *RelatedSource) Attachable(ctx context.Context, search string, limit int
 	if search = strings.TrimSpace(search); search != "" {
 		title := related.column(rel.TitleColumn)
 		q = q.WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
-			return group.WhereRaw(conn.Dialect().Quote(title)+" like ? escape '!'", "%"+escapeLike(search)+"%")
+			return group.WhereRaw(likeSQL(conn.Dialect(), title), "%"+escapeLike(search)+"%")
 		})
 	}
 	if limit > 0 {

@@ -7,7 +7,8 @@
 #   scripts/fresh-app.sh [directory] [port]
 #
 # Needs Go 1.27, the laravel CLI (~/.laravel/bin), npm and Playwright (see generated-app.mjs).
-# The application uses SQLite. It stops the server it starts.
+# The application uses SQLite, or the empty database ALFAKIT_DATABASE_URL names
+# (mysql://, mariadb:// or postgres://; create it first). It stops the server it starts.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,9 +21,18 @@ cd "$(dirname "$target")"
 "$laravel" new "$(basename "$target")" --go < /dev/null
 cd "$target"
 
-# SQLite instead of the starter's PostgreSQL.
-sed -i.bak 's#go.laravel.com/db/postgres#go.laravel.com/db/sqlite#; s#postgres.Driver#sqlite.Driver#' bootstrap/app.go
-sed -i.bak 's#^DATABASE_URL=.*#DATABASE_URL=sqlite:storage/database.sqlite#' .env
+database="${ALFAKIT_DATABASE_URL:-}"
+case "$database" in
+"")
+	# SQLite instead of the starter's PostgreSQL.
+	sed -i.bak 's#go.laravel.com/db/postgres#go.laravel.com/db/sqlite#; s#postgres.Driver#sqlite.Driver#' bootstrap/app.go
+	database=sqlite:storage/database.sqlite
+	;;
+mysql://* | mariadb://*)
+	sed -i.bak 's#go.laravel.com/db/postgres#go.laravel.com/db/mysql#; s#postgres.Driver#mysql.Driver#' bootstrap/app.go
+	;;
+esac
+sed -i.bak "s#^DATABASE_URL=.*#DATABASE_URL=$database#" .env
 rm -f bootstrap/app.go.bak .env.bak
 
 # AlfaKit's package, as the README says: go get, then Packages in bootstrap/app.go.

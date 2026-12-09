@@ -12,9 +12,23 @@ import (
 // what a failed database write leaves on the disks.
 func failWrites(t *testing.T, client *laraveltest.Client) {
 	t.Helper()
-	for _, event := range []string{"INSERT", "UPDATE"} {
-		sql := "CREATE TRIGGER showcase_boom_" + strings.ToLower(event) + " BEFORE " + event + " ON showcase_items WHEN NEW.title = 'boom' BEGIN SELECT RAISE(ABORT, 'boom'); END"
-		if _, err := db.Unprepared(client.Context(), sql); err != nil {
+	ctx := client.Context()
+	var statements []string
+	switch db.From(ctx).Dialect() {
+	case db.MySQL, db.MariaDB:
+		for _, event := range []string{"INSERT", "UPDATE"} {
+			statements = append(statements, "CREATE TRIGGER showcase_boom_"+strings.ToLower(event)+" BEFORE "+event+" ON showcase_items FOR EACH ROW BEGIN IF NEW.title = 'boom' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'; END IF; END")
+		}
+	case db.Postgres:
+		statements = append(statements, "CREATE FUNCTION showcase_boom() RETURNS trigger AS $$ BEGIN IF NEW.title = 'boom' THEN RAISE EXCEPTION 'boom'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql",
+			"CREATE TRIGGER showcase_boom BEFORE INSERT OR UPDATE ON showcase_items FOR EACH ROW EXECUTE FUNCTION showcase_boom()")
+	default:
+		for _, event := range []string{"INSERT", "UPDATE"} {
+			statements = append(statements, "CREATE TRIGGER showcase_boom_"+strings.ToLower(event)+" BEFORE "+event+" ON showcase_items WHEN NEW.title = 'boom' BEGIN SELECT RAISE(ABORT, 'boom'); END")
+		}
+	}
+	for _, sql := range statements {
+		if _, err := db.Unprepared(ctx, sql); err != nil {
 			t.Fatal(err)
 		}
 	}

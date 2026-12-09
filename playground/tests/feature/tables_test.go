@@ -38,6 +38,9 @@ func article(t *testing.T, client *laraveltest.Client, id int, column string) an
 		if err := rows.Scan(&value); err != nil {
 			t.Fatal(err)
 		}
+		if bytes, ok := value.([]byte); ok {
+			value = string(bytes) // MySQL returns text as bytes
+		}
 		row[column] = value
 	}
 	return row[column]

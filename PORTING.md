@@ -77,7 +77,8 @@ idiomatic Go.
     regenerated with `ALFAKIT_PATH=~/Herd/alfakit php lang/generate.php`.
 - `*_test.go` at the root compare with the PHP fixtures in `testdata/fixtures/<area>/`
   (see `testdata/README.md`).
-- `playground/`: a Laravel Go app using the module through a `replace` directive (SQLite,
+- `playground/`: a Laravel Go app using the module through a `replace` directive (SQLite
+  by default; `DATABASE_URL` may name PostgreSQL, MySQL or MariaDB, see "Databases"),
   seeded `admin@example.com` / `password`). Panels `/admin` (Posts, Drafts, Comments,
   Articles for the tables area, and Showcase, one of each form field, at `/admin/showcase-items`)
   and `/team` (read-only Posts). `playground/tests/feature/`
@@ -320,7 +321,32 @@ cases you skip with the reason.
 - Rows without a struct: `Query.Get[map[string]any]` is not supported, so `rowsOf` compiles
   the query (`ToSQL`) and scans `*sql.Rows` (`table_source.go`). The builder is immutable.
 - `WhereLike` has no `ESCAPE` clause; search uses `WhereGroupOn` + `WhereRaw` with
-  `conn.Dialect().Quote(column)` and `escape '!'`.
+  `likeSQL` (`table_source.go`): `cast(col as text) ilike` on PostgreSQL, `lower(col) like
+  lower(?)` on MySQL/MariaDB, `like` on SQLite, always with `escape '!'`, as PHP's
+  `SearchQuery::contains`. Every search (tables, relationship options, attach/associate)
+  goes through it.
+
+## Databases
+
+- SQLite, PostgreSQL, MySQL and MariaDB. Tests take `ALFAKIT_TEST_DATABASE_URL` (a server
+  URL such as `mariadb://root@127.0.0.1:3306/` or
+  `postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable`): the module's
+  tests open their database through `internal/testdb`, the playground's through
+  `playground/tests.New`, and each test creates `alfakit_go_scratch_<pid>_<n>` and drops it
+  at the end. Without the variable they use SQLite (the playground in a rolled-back
+  transaction; on a server each test migrates its own database instead, so keys start at 1
+  as the tests expect: MySQL's auto-increment and PostgreSQL's sequences don't roll back).
+- The table fixtures' tables are made with the schema builder, so each database gets its
+  own types (`boolean` on PostgreSQL, `tinyint(1)` elsewhere).
+- What the drivers return differs and the code takes each: MySQL decimals and text as bytes
+  (`scanRows` makes them strings), dates as `time.Time` (`parseTime`), booleans as 0/1
+  (`CastBoolean`), PostgreSQL booleans as `bool`.
+- `--generate`: SQLite reports JSON as `text`, MariaDB as `longtext` with a
+  `json_valid(column)` check (read from `information_schema.check_constraints`), MySQL and
+  PostgreSQL as `json`/`jsonb`.
+- Checked locally on SQLite and MariaDB 11.4 (all tests, every browser script and
+  `scripts/fresh-app.sh`); PostgreSQL and MySQL 8 run in CI only.
+- Test-only SQL is per dialect (the failing-write triggers of `files_test.go`).
 - Validation is struct-based; see "Validation is Laravel Go's" above.
 - Two Inertia layers do not lose errors in Laravel Go (unlike Rust): with a second
   `inertia.Middleware` inside the application's, the next page still shows the errors and

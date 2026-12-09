@@ -61,13 +61,107 @@ jobs:
         working-directory: playground
         run: go test -count=1 ./...
 
+  # The module's and the playground's tests on each database server: every table fixture,
+  # generator and feature test gets a scratch database of its own (internal/testdb,
+  # playground/tests).
+  databases:
+    name: Tests on ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: PostgreSQL 17
+            url: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+          - name: MySQL 8
+            url: mysql://root:root@127.0.0.1:3306/
+          - name: MariaDB 11
+            url: mariadb://root:root@127.0.0.1:3307/
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -proot" --health-interval 5s --health-timeout 5s --health-retries 30
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ['3307:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      ALFAKIT_TEST_DATABASE_URL: ${{ matrix.url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            go.sum
+            playground/go.sum
+
+      - name: Tests (module)
+        run: go test -count=1 ./...
+
+      - name: Prepare the playground
+        working-directory: playground
+        run: |
+          cp .env.example .env
+          go build -o app .
+          ./app key:generate
+
+      - name: Tests (playground)
+        working-directory: playground
+        run: go test -count=1 ./...
+
   browser:
-    name: Browser tests (playground)
+    name: Browser tests (playground, ${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: SQLite
+            url: sqlite:storage/database.sqlite
+          - name: PostgreSQL 17
+            url: postgres://postgres:postgres@127.0.0.1:5432/alfakit?sslmode=disable
+          - name: MySQL 8
+            url: mysql://root:root@127.0.0.1:3306/alfakit
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: alfakit
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: alfakit
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -proot" --health-interval 5s --health-timeout 5s --health-retries 30
     env:
       PORT: 8310
       PLAYWRIGHT_FROM: ${{ github.workspace }}/.playwright
+      # The playground reads DATABASE_URL from the environment before its .env.
+      DATABASE_URL: ${{ matrix.url }}
     steps:
       - uses: actions/checkout@v4
 

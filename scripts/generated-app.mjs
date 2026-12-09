@@ -23,6 +23,11 @@ const check = async (name, run) => {
     results.push(`FAIL ${name}: ${error.message.split('\n')[0]}`)
   }
 }
+const field = (name) => page.locator(`#alfakit-${name}`)
+const expectValue = async (name, expected) => {
+  const value = await field(name).inputValue()
+  if (value !== expected) throw new Error(`${name} is ${JSON.stringify(value)}, not ${JSON.stringify(expected)}`)
+}
 const toast = (text) => page.locator('[data-sonner-toast]').filter({ hasText: text }).first().waitFor({ timeout: 5000 })
 const heading = (text) => page.getByRole('heading', { name: text, exact: true }).first().waitFor({ timeout: 5000 })
 const title = `Generated ${Date.now()}`
@@ -57,6 +62,22 @@ await check('posts: create with a category', async () => {
   await page.getByRole('combobox', { name: 'Category' }).click()
   await page.getByRole('option', { name: category }).click()
   await page.getByRole('spinbutton', { name: 'Views' }).fill('42')
+  // One value of each column type: decimal, date, date-time, time, boolean, colour, JSON.
+  await field('price').fill('12.5')
+  await field('published_on').fill('2026-03-04')
+  await field('published_at').fill('2026-02-03T10:30')
+  await field('reminder').fill('09:15')
+  await page.getByRole('switch', { name: 'Is featured' }).click()
+  await field('accent_color').fill('#ff0000')
+  await field('accent_color').blur()
+  if (await page.getByRole('button', { name: 'Add row' }).count()) {
+    // A key-value field: the json column on MySQL, MariaDB and PostgreSQL.
+    await page.getByRole('button', { name: 'Add row' }).click()
+    await page.getByRole('textbox', { name: /^key/i }).last().fill('lang')
+    await page.getByRole('textbox', { name: /^value/i }).last().fill('en')
+  } else {
+    await field('metadata').fill('{"lang":"en"}')
+  }
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.waitForURL(/\/admin\/posts\/\d+$/)
   await toast('Created')
@@ -65,8 +86,19 @@ await check('posts: the view page', async () => {
   await page.getByText(title).first().waitFor({ timeout: 5000 })
   await page.getByText(category).first().waitFor({ timeout: 5000 })
 })
-await check('posts: edit, with the comments relation manager', async () => {
+await check('posts: edit shows each saved value again', async () => {
   await page.goto(`${page.url()}/edit`)
+  await expectValue('views', '42')
+  const price = await field('price').inputValue()
+  if (!['12.5', '12.50'].includes(price)) throw new Error(`price is ${price}`)
+  await expectValue('published_on', '2026-03-04')
+  await expectValue('published_at', '2026-02-03T10:30')
+  await expectValue('reminder', '09:15')
+  await expectValue('accent_color', '#ff0000')
+  if ((await page.getByRole('switch', { name: 'Is featured' }).getAttribute('aria-checked')) !== 'true') throw new Error('is_featured')
+  if ((await page.locator('input[value="lang"]').count()) === 0 && !(await field('metadata').inputValue()).includes('lang')) throw new Error('metadata')
+})
+await check('posts: edit, with the comments relation manager', async () => {
   await page.getByRole('textbox', { name: 'Title' }).fill(`${title} edited`)
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await toast('Saved')
@@ -84,6 +116,14 @@ await check('comments: create in the manager', async () => {
 await check('posts: the list shows the post', async () => {
   await page.goto(`${base}/admin/posts?search=${encodeURIComponent(title)}`)
   await page.getByRole('cell', { name: `${title} edited` }).waitFor({ timeout: 5000 })
+})
+await check('posts: search ignores case, filters by category and featured', async () => {
+  await page.goto(`${base}/admin/posts?search=${encodeURIComponent(title.toUpperCase())}`)
+  await page.getByRole('cell', { name: `${title} edited` }).waitFor({ timeout: 5000 })
+  await page.goto(`${base}/admin/posts?filters[is_featured][value]=1`)
+  await page.getByRole('cell', { name: `${title} edited` }).waitFor({ timeout: 5000 })
+  await page.goto(`${base}/admin/posts?filters[is_featured][value]=0`)
+  await page.getByText(/no posts/i).first().waitFor({ timeout: 5000 })
 })
 await check('the custom page', async () => {
   await page.goto(`${base}/admin/reports`)
