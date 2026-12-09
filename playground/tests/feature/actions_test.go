@@ -126,6 +126,22 @@ func TestTheActionEndpointRefusesAsPHPDoes(t *testing.T) {
 	client.AssertDatabaseHas("posts", db.Values{"id": 1})
 }
 
+// TestBackStaysOnTheApplication: a forged Referer cannot send the user to another host; the
+// redirect falls back to the previous page of the session.
+func TestBackStaysOnTheApplication(t *testing.T) {
+	client, _ := panel(t)
+	list := token(t, client, "/admin/posts")
+	for _, referer := range []string{"https://evil.example/x", "//evil.example/x", "javascript:alert(1)"} {
+		visit(t, client.WithHeader("Referer", referer).WithoutRedirects(), actionsEndpoint, map[string]any{
+			"token": list, "action": "notify", "data": map[string]any{"title": "Hi"},
+		}).AssertRedirect("/admin/posts")
+	}
+	// The same host is followed.
+	visit(t, client.From("/admin/posts?page=2").WithoutRedirects(), actionsEndpoint, map[string]any{
+		"token": list, "action": "notify", "data": map[string]any{"title": "Hi"},
+	}).AssertRedirect("/admin/posts?page=2")
+}
+
 func TestDownloadsComeFromAOneTimeLink(t *testing.T) {
 	client, _ := panel(t)
 	list := token(t, client, "/admin/posts")
