@@ -339,3 +339,23 @@ func TestRepeatableEntryTableNamesColumnsWithoutRendering(t *testing.T) {
 		t.Errorf("table columns: %v", schemas[0]["table"])
 	}
 }
+
+// TestMergedMatchesPHPAttributesMerge checks merged() against PHP's Attributes::merge():
+// classes joined without duplicates (an array or map read like @class), styles joined with
+// "; ", other attributes replaced.
+func TestMergedMatchesPHPAttributesMerge(t *testing.T) {
+	for i, c := range []struct{ into, more, want Map }{
+		{Map{"class": "a b", "style": "color: red", "id": "x"}, Map{"class": "b c", "style": "margin: 0;", "id": "y"}, Map{"class": "a b c", "style": "color: red; margin: 0;", "id": "y"}},
+		{Map{"class": "a"}, Map{"class": map[string]any{"b": true, "c": false}}, Map{"class": "a b"}},
+		{Map{"class": "a"}, Map{"class": []any{"b", "a"}}, Map{"class": "a b"}},
+		{Map{}, Map{"class": "a"}, Map{"class": "a"}},
+		{nil, Map{"class": []any{"a", "b"}}, Map{"class": "a b"}},
+		{Map{"class": nil}, Map{"class": " a "}, Map{"class": " a "}},
+		{Map{"class": "a"}, Map{"data-x": "1"}, Map{"class": "a", "data-x": "1"}},
+		{Map{"style": "color: red;;"}, Map{"style": ""}, Map{"style": "color: red"}},
+		{Map{"style": " ; "}, Map{"style": " margin: 0 "}, Map{"style": "margin: 0"}},
+		{Map{"class": "  a\tb  "}, Map{"class": "b\nc"}, Map{"class": "a b c"}},
+	} {
+		assertJSON(t, fmt.Sprintf("case %d", i), merged(c.into, c.more), c.want)
+	}
+}
