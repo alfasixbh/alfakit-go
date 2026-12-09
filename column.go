@@ -248,12 +248,7 @@ func (c *columnBase[T]) HeaderTooltip(tooltip string) T { c.headerTooltip = tool
 // ExtraHeaderAttributes are attributes of the header cell (`class` is merged by the
 // renderer), merged with earlier ones.
 func (c *columnBase[T]) ExtraHeaderAttributes(attributes Map) T {
-	if c.extraHeaderAttributes == nil {
-		c.extraHeaderAttributes = Map{}
-	}
-	for key, value := range attributes {
-		c.extraHeaderAttributes[key] = value
-	}
+	c.extraHeaderAttributes = merged(c.extraHeaderAttributes, attributes)
 	return c.self
 }
 
@@ -458,13 +453,7 @@ func columnCell(column Column, r *Record, s *Scope, row RowLoop, c *columnContex
 	if shared.tooltip != nil {
 		putString(m, "tooltip", shared.tooltip(cell))
 	}
-	attributes := Map{}
-	for _, extra := range shared.extraCellAttributes {
-		for key, value := range extra(cell) {
-			attributes[key] = value
-		}
-	}
-	if len(attributes) > 0 {
+	if attributes := mergedCellAttributes(shared.extraCellAttributes, cell); len(attributes) > 0 {
 		m["extraAttributes"] = attributes
 	}
 	for key, value := range column.cellProps(cell, c) {
@@ -490,4 +479,14 @@ func optionalString(text string) any {
 		return nil
 	}
 	return text
+}
+
+// mergedCellAttributes are a cell's extra attributes, later ones over earlier ones with
+// `class` joined.
+func mergedCellAttributes(extras []func(c *Cell) Map, cell *Cell) Map {
+	attributes := Map{}
+	for _, extra := range extras {
+		attributes = merged(attributes, extra(cell))
+	}
+	return attributes
 }

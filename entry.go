@@ -230,14 +230,12 @@ func (e *entryBase[T]) SuffixAction(action *Action) T {
 }
 
 // ExtraEntryWrapperAttributes are HTML attributes of the entry's wrapper; merge adds them
-// to the ones set before.
+// to the ones set before (`class` is joined).
 func (e *entryBase[T]) ExtraEntryWrapperAttributes(attributes Map, merge bool) T {
-	if !merge || e.wrapperAttr == nil {
-		e.wrapperAttr = Map{}
+	if !merge {
+		e.wrapperAttr = nil
 	}
-	for key, value := range attributes {
-		e.wrapperAttr[key] = value
-	}
+	e.wrapperAttr = merged(e.wrapperAttr, attributes)
 	return e.self
 }
 

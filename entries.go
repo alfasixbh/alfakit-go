@@ -214,14 +214,13 @@ func (e *ImageEntry) Alt(alt string) *ImageEntry { e.alt = alt; return e }
 // image).
 func (e *ImageEntry) AltUsing(alt func(path string) string) *ImageEntry { e.altUsing = alt; return e }
 
-// ExtraImgAttributes are HTML attributes of each img; merge adds them to the ones set before.
+// ExtraImgAttributes are HTML attributes of each img; merge adds them to the ones set before
+// (`class` is joined).
 func (e *ImageEntry) ExtraImgAttributes(attributes Map, merge bool) *ImageEntry {
-	if !merge || e.imgAttributes == nil {
-		e.imgAttributes = Map{}
+	if !merge {
+		e.imgAttributes = nil
 	}
-	for key, value := range attributes {
-		e.imgAttributes[key] = value
-	}
+	e.imgAttributes = merged(e.imgAttributes, attributes)
 	return e
 }
 

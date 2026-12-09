@@ -84,14 +84,10 @@ func (c *ImageColumn) DefaultImageURL(url string) *ImageColumn { c.defaultImageU
 // AltUsing is the images' alt text per record.
 func (c *ImageColumn) AltUsing(alt func(c *Cell) string) *ImageColumn { c.alt = alt; return c }
 
-// ExtraImgAttributes are attributes of every image.
+// ExtraImgAttributes are attributes of every image, merged with earlier ones (`class` is
+// joined).
 func (c *ImageColumn) ExtraImgAttributes(attributes Map) *ImageColumn {
-	if c.extraImgAttributes == nil {
-		c.extraImgAttributes = Map{}
-	}
-	for key, value := range attributes {
-		c.extraImgAttributes[key] = value
-	}
+	c.extraImgAttributes = merged(c.extraImgAttributes, attributes)
 	return c
 }
 

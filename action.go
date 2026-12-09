@@ -315,12 +315,9 @@ func (a *Action) KeyBindings(bindings ...string) *Action { a.keyBindings = bindi
 func (a *Action) Sort(sort int) *Action { a.sort = sort; return a }
 
 // ExtraAttributes are HTML attributes for the button, merged with earlier ones (`class` is
-// merged with the button's classes by the renderer).
+// joined, and merged with the button's classes by the renderer).
 func (a *Action) ExtraAttributes(attributes Map) *Action {
-	if a.extraAttrs == nil {
-		a.extraAttrs = Map{}
-	}
-	maps.Copy(a.extraAttrs, attributes)
+	a.extraAttrs = merged(a.extraAttrs, attributes)
 	return a
 }
 
@@ -518,21 +515,17 @@ func (a *Action) StickyModalFooter() *Action { a.stickyFooter = true; return a }
 // ModalClickThrough shows no backdrop: the page stays usable.
 func (a *Action) ModalClickThrough() *Action { a.clickThrough = true; return a }
 
-// ExtraModalWindowAttributes are HTML attributes of the modal window (merged).
+// ExtraModalWindowAttributes are HTML attributes of the modal window (merged; `class` is
+// joined).
 func (a *Action) ExtraModalWindowAttributes(attributes Map) *Action {
-	if a.windowAttrs == nil {
-		a.windowAttrs = Map{}
-	}
-	maps.Copy(a.windowAttrs, attributes)
+	a.windowAttrs = merged(a.windowAttrs, attributes)
 	return a
 }
 
-// ExtraModalOverlayAttributes are HTML attributes of the backdrop (merged).
+// ExtraModalOverlayAttributes are HTML attributes of the backdrop (merged; `class` is
+// joined).
 func (a *Action) ExtraModalOverlayAttributes(attributes Map) *Action {
-	if a.overlayAttrs == nil {
-		a.overlayAttrs = Map{}
-	}
-	maps.Copy(a.overlayAttrs, attributes)
+	a.overlayAttrs = merged(a.overlayAttrs, attributes)
 	return a
 }
 

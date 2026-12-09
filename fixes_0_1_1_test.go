@@ -2,6 +2,8 @@ package alfakit
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -62,4 +64,86 @@ func TestDatePickerDayFirstFormatRoundTrips(t *testing.T) {
 	if got, _ := dateTime.Dehydrate("01/10/2026 10:00", scope); got != "01/10/2026 08:00" {
 		t.Errorf("date-time dehydrated %v, want 01/10/2026 08:00", got)
 	}
+}
+
+// TestRepeatableEntryCallbacksGetTheItemRecord checks that every callback of an entry inside
+// a RepeatableEntry receives the item's record, not the page's.
+func TestRepeatableEntryCallbacksGetTheItemRecord(t *testing.T) {
+	order := NewRecord(int64(1), map[string]any{"id": int64(1), "number": "ORD-1", "items": []any{
+		map[string]any{"id": int64(10), "name": "Pen"},
+		map[string]any{"id": int64(11), "name": "Ink"},
+	}})
+	scope := viewScope(order, "en")
+	var seen []any
+	entry := NewRepeatableEntry("items",
+		NewTextEntry("name").
+			FormatStateUsing(func(item EntryItem) any { return item.Record.Text("name") + "#" + item.Record.Text("id") }).
+			ColorUsing(func(item EntryItem) string {
+				seen = append(seen, item.Record.Key)
+				return "primary"
+			}).
+			VisibleWhen(func(s *Scope) bool { return s.Record != nil && s.Record.Key != int64(1) }),
+		NewTextEntry("line").StateUsing(func(s *Scope) any { return s.Record.Text("name") }),
+	)
+	schemas := Schemas([]Component{entry}, scope, "")
+	items, _ := schemas[0]["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("want 2 items, got %#v", schemas[0]["items"])
+	}
+	for i, want := range []string{"Pen#10", "Ink#11"} {
+		children := items[i].([]Map)
+		if len(children) != 2 {
+			t.Fatalf("item %d: want both entries visible, got %d", i, len(children))
+		}
+		if encoded, _ := json.Marshal(children[0]); !strings.Contains(string(encoded), want) {
+			t.Errorf("item %d: want %s in %s", i, want, encoded)
+		}
+		if encoded, _ := json.Marshal(children[1]); !strings.Contains(string(encoded), []string{"Pen", "Ink"}[i]) {
+			t.Errorf("item %d: StateUsing got the wrong record: %s", i, encoded)
+		}
+	}
+	assertJSON(t, "color callback records", seen, []any{int64(10), int64(11)})
+}
+
+// TestMergedExtraAttributesJoinClasses checks that every extra-attributes helper that adds
+// to earlier attributes joins `class` instead of replacing it.
+func TestMergedExtraAttributesJoinClasses(t *testing.T) {
+	first, second := Map{"class": "a", "data-x": "1"}, Map{"class": "b", "data-y": "2"}
+	want := Map{"class": "a b", "data-x": "1", "data-y": "2"}
+
+	entry := NewTextEntry("title").ExtraEntryWrapperAttributes(first, false).ExtraEntryWrapperAttributes(second, true)
+	assertJSON(t, "entry wrapper", entry.wrapperAttr, want)
+	replaced := NewTextEntry("title").ExtraEntryWrapperAttributes(first, false).ExtraEntryWrapperAttributes(second, false)
+	assertJSON(t, "entry wrapper replaced", replaced.wrapperAttr, second)
+
+	image := NewImageEntry("cover").ExtraImgAttributes(first, false).ExtraImgAttributes(second, true)
+	assertJSON(t, "image entry img", image.imgAttributes, want)
+
+	action := NewAction("go").ExtraAttributes(first).ExtraAttributes(second).
+		ExtraModalWindowAttributes(first).ExtraModalWindowAttributes(second).
+		ExtraModalOverlayAttributes(first).ExtraModalOverlayAttributes(second)
+	assertJSON(t, "action", action.extraAttrs, want)
+	assertJSON(t, "modal window", action.windowAttrs, want)
+	assertJSON(t, "modal overlay", action.overlayAttrs, want)
+
+	column := NewTextColumn("title").ExtraHeaderAttributes(first).ExtraHeaderAttributes(second).
+		ExtraCellAttributes(first).ExtraCellAttributes(second)
+	assertJSON(t, "column header", column.extraHeaderAttributes, want)
+	cell := Map{}
+	for _, extra := range column.extraCellAttributes {
+		cell = merged(cell, extra(nil))
+	}
+	assertJSON(t, "column cells", cell, want)
+	if got := mergedCellAttributes(column.extraCellAttributes, nil); !mapsEqualJSON(got, want) {
+		t.Errorf("cell attributes = %v, want %v", got, want)
+	}
+
+	imageColumn := NewImageColumn("cover").ExtraImgAttributes(first).ExtraImgAttributes(second)
+	assertJSON(t, "image column img", imageColumn.extraImgAttributes, want)
+}
+
+func mapsEqualJSON(a, b Map) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y)
 }

@@ -566,6 +566,15 @@ func entryCases() map[string]entryCase {
 	}
 }
 
+// entryFixedSince015 are cases whose PHP fixture encodes a bug fixed in AlfaKit 0.2.15 (Go
+// 0.1.1): the expectation is the fixed behaviour until the fixtures are regenerated.
+var entryFixedSince015 = map[string]func(want map[string]any){
+	// extraEntryWrapperAttributes(merge: true) joins `class` instead of replacing it.
+	"entry/extra_entry_wrapper_attributes": func(want map[string]any) {
+		want["extraEntryWrapperAttributes"].(map[string]any)["class"] = "a b"
+	},
+}
+
 var entryFixtures = []string{"entry", "text-entry", "icon-entry", "color-entry", "key-value-entry", "code-entry", "view-entry", "image-entry", "repeatable-entry"}
 
 func TestInfolistEntriesMatchPHP(t *testing.T) {
@@ -592,6 +601,11 @@ func TestInfolistEntriesMatchPHP(t *testing.T) {
 				got = rendered
 			} else if len(rendered) > 0 {
 				got = rendered[0]
+			}
+			if fix, ok := entryFixedSince015[id]; ok {
+				if want, _ := c["json"].(map[string]any); want != nil {
+					fix(want)
+				}
 			}
 			if !reflectEqualJSON(t, got, c["json"]) {
 				failed = append(failed, id)
