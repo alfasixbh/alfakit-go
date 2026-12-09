@@ -397,6 +397,20 @@ func (t *TableSource) Create(ctx context.Context, attributes map[string]any) (an
 	return db.Table(t.table).InsertGetID(ctx, values)
 }
 
+// columnValue is how a value is stored: lists and maps (repeaters, tags, key-values,
+// translations) as JSON text, as Laravel's `array` casts store them.
+func columnValue(value any) any {
+	switch value.(type) {
+	case []any, []string, map[string]any, map[string]string, []map[string]any:
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil
+		}
+		return string(encoded)
+	}
+	return value
+}
+
 // Update saves a record's attributes.
 func (t *TableSource) Update(ctx context.Context, key any, attributes map[string]any) error {
 	values := db.Values{}
@@ -422,7 +436,7 @@ func (t *TableSource) store(column string, value any) any {
 			}
 		}
 	}
-	return value
+	return columnValue(value)
 }
 
 // Delete deletes a record, or moves it to the trash.
@@ -469,6 +483,9 @@ func (t *TableSource) Options(ctx context.Context, query OptionsQuery) ([]Option
 		q = q.WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
 			return group.WhereRaw(conn.Dialect().Quote(title)+" like ? escape '!'", "%"+escapeLike(search)+"%")
 		})
+	}
+	if len(query.Keys) > 0 {
+		q = q.WhereIn(relation.OwnerKey, query.Keys)
 	}
 	if query.Limit > 0 {
 		q = q.Limit(query.Limit)

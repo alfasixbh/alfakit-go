@@ -98,8 +98,13 @@ func (s *Scope) WithContext(ctx context.Context) *Scope {
 }
 
 // Now is the current time: Formatting.Now, or the request's (or context's) application
-// clock.
-func (s *Scope) Now() time.Time { return s.Formatting.NowIn(s.Context()) }
+// clock (tests travel with it); the system's clock in a scope with neither.
+func (s *Scope) Now() time.Time {
+	if s.Request == nil && s.ctx == nil && s.Formatting.Now.IsZero() {
+		return time.Now()
+	}
+	return s.Formatting.NowIn(s.Context())
+}
 
 // Fail records an error met while building a schema (a failed query); the page answers
 // with it instead of the schema.
@@ -120,28 +125,32 @@ func (s *Scope) Err() error {
 	return s.shared.err
 }
 
-// relationOptions loads (once per request) the options of a belongs-to relationship.
-func (s *Scope) relationOptions(relation, titleAttribute string) []Option {
+// loadOptions loads the options of a belongs-to relationship; the full list (no search,
+// keys or limit) is loaded once per request. A failed query is recorded with Fail.
+func (s *Scope) loadOptions(query OptionsQuery) []Option {
 	if s.shared == nil {
 		s.shared = &scopeShared{}
 	}
-	key := relation + "\x00" + titleAttribute
-	if options, ok := s.shared.options[key]; ok {
+	whole := query.Search == "" && len(query.Keys) == 0 && query.Limit == 0
+	key := query.Relation + "\x00" + query.TitleAttribute
+	if options, ok := s.shared.options[key]; ok && whole {
 		return options
 	}
 	source, ok := s.shared.source.(OptionsSource)
 	if !ok {
 		return nil
 	}
-	options, err := source.Options(s.Context(), OptionsQuery{Relation: relation, TitleAttribute: titleAttribute})
+	options, err := source.Options(s.Context(), query)
 	if err != nil {
 		s.Fail(err)
 		return nil
 	}
-	if s.shared.options == nil {
-		s.shared.options = map[string][]Option{}
+	if whole {
+		if s.shared.options == nil {
+			s.shared.options = map[string][]Option{}
+		}
+		s.shared.options[key] = options
 	}
-	s.shared.options[key] = options
 	return options
 }
 

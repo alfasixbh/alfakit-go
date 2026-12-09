@@ -173,7 +173,7 @@ func TestNotificationActionFixtures(t *testing.T) {
 
 // TestSanitizeHTML: foreign HTML in a database notification goes through Html::sanitize()
 // (SanitizeHTML, the layout area's port of it).
-func TestSanitizeHTML(t *testing.T) {
+func TestNotificationBodiesAreSanitized(t *testing.T) {
 	for in, want := range map[string]string{
 		"<script>x</script><b>ok</b>":              "<b>ok</b>",
 		"<svg/onload=alert(1)>hi":                  "",

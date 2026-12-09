@@ -57,6 +57,10 @@ func (p *Panel) Routes(route *routing.Router) {
 		route.Post(p.URL("_alfakit/table/cell"), p.tableCell)
 		route.Post(p.URL("_alfakit/table/reorder"), p.tableReorder)
 		route.Post(p.URL("_alfakit/table/columns"), p.tableColumns)
+		route.Post(p.URL("_alfakit/schema/refresh"), p.refresh)
+		route.Get(p.URL("_alfakit/schema/options"), p.schemaOptions)
+		route.Post(p.URL("_alfakit/uploads"), p.storeUpload)
+		route.Delete(p.URL("_alfakit/uploads"), p.destroyUpload)
 		for _, page := range p.pages {
 			route.Get(p.URL(page.Slug()), func(r *web.Request) *web.Response { return p.customPage(r, page) })
 		}

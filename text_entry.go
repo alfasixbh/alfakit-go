@@ -441,7 +441,7 @@ func (e *TextEntry) formatState(value any, related map[string]any, s *Scope) any
 		text = LimitWords(text, e.wordLimit, e.limitEnd)
 	}
 	if e.markdown {
-		text = "<p>" + EscapeHTML(text) + "</p>\n"
+		text = MarkdownToHTML(text)
 	}
 	textItem := EntryItem{State: text, Record: s.Record, Related: related, Scope: s}
 	prefix, suffix := e.prefix, e.suffix

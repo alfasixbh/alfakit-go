@@ -14,7 +14,13 @@ idiomatic Go.
   - core: `scope.go` (per-request context), `record.go`, `component.go` (`Component`, `Field`,
     generated keys), `field.go` (the shared field base), `validation.go` (Laravel Go's rules over
     a runtime struct), `labels.go`, `json.go` (omit-default helpers, column normalisation).
-  - forms: `form.go`, `text_input.go`, `textarea.go`, `select.go`, `toggle.go`;
+  - forms: `form.go`, `form_state.go` (`StateUpdate` for AfterStateUpdated), `text_input.go`,
+    `textarea.go`, `select.go`, `options.go`, `toggle.go`, `choices.go`, `pickers.go`,
+    `scalar_fields.go`, `slider.go`, `collections.go`, `icon_picker.go`, `repeater.go`
+    (Repeater, Builder, `TableColumn`, which RepeatableEntry shares), `hidden.go`,
+    `file_upload.go`, `editors.go` (RichEditor, MarkdownEditor; `markdown.go` is goldmark),
+    `modal_table_select.go`, `translatable.go`; endpoints `schema_endpoints.go`
+    (`_alfakit/schema/refresh`, `/options`) and `uploads.go` (`_alfakit/uploads`);
     layout: `layout_base.go` (the shared `layoutBase[T]`), `section.go`, `grid.go`, `group.go`
     (Group, Fieldset, FusedGroup), `tabs.go`, `wizard.go`, `prime.go` (Flex, Split, Callout,
     Text, Html, EmptyState, Image, Icon, UnorderedList, Placeholder, SchemaActions, View,
@@ -23,8 +29,10 @@ idiomatic Go.
     Image, Color, KeyValue, Code, View entries), `infolist.go` (`Infolist`, `Infolisted`,
     `RepeatableEntry`); the view page is in `pages.go`.
   - formatting: `format.go` (`Formatting`, on the Scope), `format_number.go`,
-    `format_date.go`, `format_locale.go`, `format_text.go`, `html.go` (sanitiser, URLs, CSS
-    colours), `icons.go` (Heroicon and alias resolution).
+    `format_date.go`, `format_locale.go`, `format_text.go`, `html.go` (the one HTML sanitiser,
+    `SanitizeHTML`, used by notifications, columns, entries, RichEditor and Markdown; URLs; CSS
+    colours), `icons.go` (`ResolveIcon`: Heroicon and alias resolution), `lucide_icons.go`
+    (IconPicker's Lucide list).
   - tables: `table.go` (options, `Load`, groups, summaries, reordering, selection),
     `table_state.go` and `query_string.go` (PHP `parse_str` over an ordered `QueryMap`;
     `query.go`'s `parseQuery` is its plain-map view), `table_persistence.go` (session state),
@@ -69,10 +77,12 @@ idiomatic Go.
 - `*_test.go` at the root compare with the PHP fixtures in `testdata/fixtures/<area>/`
   (see `testdata/README.md`).
 - `playground/`: a Laravel Go app using the module through a `replace` directive (SQLite,
-  seeded `admin@example.com` / `password`). Panels `/admin` (Posts, Drafts, Comments, and
-  Articles for the tables area) and `/team` (read-only Posts). `playground/tests/feature/`
+  seeded `admin@example.com` / `password`). Panels `/admin` (Posts, Drafts, Comments,
+  Articles for the tables area, and Showcase, one of each form field, at `/admin/showcase-items`)
+  and `/team` (read-only Posts). `playground/tests/feature/`
   test the pages and endpoints through HTTP and SQL; `playground/tests/browser/smoke.mjs`
-  walks the panel in Chrome, `tables.mjs` the Articles table, and
+  walks the panel in Chrome, `tables.mjs` the Articles table, `forms.mjs` the Showcase
+  form, `layout.mjs`, `widgets.mjs` and `actions.mjs` their areas, and
   `playground/tests/browser/panel.mjs` the sign-in, registration, email verification,
   password reset, profile, languages, custom page and second panel (run it from
   `playground/`: it runs `./app queue:work --stop-when-empty` to send the emails). Run each
@@ -189,14 +199,15 @@ cases you skip with the reason.
 - URLs are relative (`/admin/posts`, PHP sends absolute ones); `page.class` is
   `<slug>/<page>` and the token payload is `{panel, resource, page, record, user,
   issued_at}` rather than PHP's page class and parameters (the token is opaque to clients).
-- Icons: Heroicon names and AlfaKit aliases resolve to Lucide (`icons.go`); custom icon sets,
-  SVG markup and URLs are not ported.
+- Icons: Heroicon names and AlfaKit aliases resolve to Lucide (`icons.go`, one `ResolveIcon`
+  for every area); SVG markup and URLs are passed through as given (PHP sanitises SVG);
+  custom icon sets are not ported.
 - Formatting: locales en, de, fr, nl, hi_IN (others fall back to English); dates are English
-  in every locale; currency names, file sizes, `toMinorUnits`, `Html::toText` and Markdown
-  are not ported (an entry's `markdown()` sends escaped paragraphs; a text column's renders a
-  small Markdown subset, `format_text.go`). The scope's `Formatting`
-  follows the request's locale and the panel's `Currency(...)` / `Timezone(...)` (default
-  USD, UTC); stored dates without an offset are read as UTC (`AppTimezone`).
+  in every locale; currency names, file sizes, `toMinorUnits` and `Html::toText` are not
+  ported. Markdown (`MarkdownToHTML`, `markdown.go`: goldmark with GFM, raw HTML escaped,
+  then `SanitizeHTML`) serves text columns, text entries and MarkdownEditor alike. The
+  scope's `Formatting` follows the request's locale and the panel's `Currency(...)` /
+  `Timezone(...)` (default USD, UTC); stored dates without an offset are read as UTC (`AppTimezone`).
 - Layout: `deferLoading()` is accepted and ignored (children are always sent); fields under a
   `relationship()` are shown and validated but not saved (the related record is not written);
   wizard step hooks and the `halted` answer are not ported.
@@ -250,6 +261,25 @@ cases you skip with the reason.
   Export/Import/History/Impersonate/LocaleSwitcher actions; the Select-modal relation cases.
 - Validation messages name nested items by their parent (`The selected tags is invalid.`),
   where PHP names the item path.
+- Forms: AlfaKit's own field texts (key-value labels, boolean Yes/No, repeater and builder
+  add labels, modal table select, upload types and errors, rich editor colours, slider and
+  builder limits, the icon picker) are translation keys resolved with the scope's translator.
+  Still English: Laravel-style messages written in Go (`The selected :attribute is invalid.`,
+  a single FileUpload's "must not have more than 1 items"), the options endpoint's "Select
+  field not found." and Select's language and currency option names (PHP asks Intl for
+  display names in the locale). Dates and floats in forms use the shared `PHPDate` and
+  `phpFloat`.
+- One HTML sanitiser (`html.go` `SanitizeHTML`, Symfony's rules: unknown elements are dropped
+  with their content). RichEditor's `LinkProtocols` then removes the `href` of links with
+  other schemes (PHP `dropDisallowedLinks`).
+- An action form's fields that the browser did not send take the action's own record's values
+  (none for a create action), not the page record a relation manager's scope carries.
+- Forms fixtures skipped (`fields_fixtures_test.go` `fieldSkips`, `forms_fixtures_test.go`
+  `skippedFormCases`): MorphToSelect (polymorphic sources), BelongsToMany and HasMany fields
+  (CheckboxList/Select/Repeater `relationship()`), Select create/edit option modals, customised
+  repeater/builder/key-value item actions, `deferLoading()`, RichEditor custom blocks, mentions
+  and plugins, stored FileUpload files (covered by the playground), ModalTableSelect labels
+  through `tableConfiguration`.
 
 ## Laravel Go notes (where it differs from Laravel Rust)
 

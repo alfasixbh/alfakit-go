@@ -175,9 +175,13 @@ func (p *Panel) create(r *web.Request) *web.Response {
 		return web.Abort(http.StatusForbidden)
 	}
 
+	// Conditions read the state (`VisibleWhen` on another field's value): build the form
+	// again for the state it fills.
+	state := resource.Form(scope).DefaultState(scope)
+	scope = scope.WithState(state)
 	form := resource.Form(scope)
 	listURL := p.URL(resource.Slug())
-	block := form.Block(scope, form.DefaultState(scope), formActions(scope, "create", scope.T("forms.actions.create"), listURL))
+	block := form.Block(scope, state, formActions(scope, "create", scope.T("forms.actions.create"), listURL))
 	token, err := PageContext{Panel: p.id, Resource: resource.Slug(), Page: "create", User: req.user.KeyString()}.Seal(r)
 	if err != nil {
 		return web.Fail(err)
@@ -211,6 +215,8 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 		return web.Abort(http.StatusForbidden)
 	}
 
+	state := resource.Form(scope).StateOf(record, scope)
+	scope = scope.WithState(state)
 	form := resource.Form(scope)
 	listURL := p.URL(resource.Slug())
 	block := form.Block(scope, form.StateOf(record, scope), formActions(scope, "save", scope.T("forms.actions.save"), listURL))

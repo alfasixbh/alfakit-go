@@ -31,18 +31,62 @@ type FieldRules struct {
 	// Required is true for `required`, false for `nullable`.
 	Required bool
 	Rules    []Rule
+	// Nested are the rules of paths under the field (`title.en`, `items.0.name`), by path
+	// relative to it.
+	Nested []NestedRules
+	// OmitPresence leaves out `nullable` (a builder item's own `array` rule).
+	OmitPresence bool
 }
 
-// Add appends rules.
+// NestedRules are the rules of a path under a field.
+type NestedRules struct {
+	Path  string
+	Rules FieldRules
+}
+
+// Nest adds the rules of a path under the field.
+func (r *FieldRules) Nest(path string, rules FieldRules) {
+	r.Nested = append(r.Nested, NestedRules{Path: path, Rules: rules})
+}
+
+// Flatten is the field's rules and its nested rules by absolute path.
+func (r FieldRules) Flatten(path string, into map[string]FieldRules) {
+	own := r
+	own.Nested = nil
+	into[path] = own
+	for _, nested := range r.Nested {
+		nested.Rules.Flatten(path+"."+nested.Path, into)
+	}
+}
+
+// Add appends rules; a named rule already there is not added twice.
 func (r *FieldRules) Add(rules ...Rule) {
-	r.Rules = append(r.Rules, rules...)
+	for _, added := range rules {
+		if added.Name != "" && r.Has(added.Name) {
+			continue
+		}
+		r.Rules = append(r.Rules, added)
+	}
+}
+
+// Has reports whether a rule of that name is there.
+func (r FieldRules) Has(name string) bool {
+	for _, existing := range r.Rules {
+		if existing.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Names lists the rules as PHP's validator does: `["required", "string", "max:120"]`.
 func (r FieldRules) Names() []string {
 	names := []string{"nullable"}
-	if r.Required {
+	switch {
+	case r.Required:
 		names[0] = "required"
+	case r.OmitPresence:
+		names = names[:0]
 	}
 	for _, rule := range r.Rules {
 		if rule.Name != "" {
@@ -87,7 +131,44 @@ func Validate(ctx context.Context, data map[string]any, rules map[string]FieldRu
 		return nil, nil
 	}
 	sort.Strings(paths)
+	if data == nil {
+		data = map[string]any{}
+	}
 
+	// A path with rules of its own and rules below it (a list and its items) is checked in
+	// an earlier pass than its children: in one pass each path is a field of the generated
+	// struct, either a value or a struct of children.
+	var all Errors
+	for len(paths) > 0 {
+		var pass, rest []string
+		for _, path := range paths {
+			if hasDescendant(paths, path) {
+				rest = append(rest, path)
+			} else {
+				pass = append(pass, path)
+			}
+		}
+		failed, err := validatePass(ctx, data, rules, pass)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, failed...)
+		paths = rest
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Field < all[j].Field })
+	return all, nil
+}
+
+func hasDescendant(paths []string, path string) bool {
+	for _, other := range paths {
+		if strings.HasPrefix(other, path+".") {
+			return true
+		}
+	}
+	return false
+}
+
+func validatePass(ctx context.Context, data map[string]any, rules map[string]FieldRules, paths []string) (Errors, error) {
 	tree := buildTree(paths)
 	target := reflect.New(tree.structType())
 	tree.fill(target.Elem(), data)
@@ -101,16 +182,7 @@ func Validate(ctx context.Context, data map[string]any, rules map[string]FieldRu
 			label: forSentence(field.Label),
 		})
 	}
-
-	if data == nil {
-		data = map[string]any{}
-	}
-	failed, err := validation.Validator{}.Validate(ctx, validation.Input{Target: target.Interface(), Data: data, Fields: specs})
-	if err != nil {
-		return nil, err
-	}
-
-	return failed, nil
+	return validation.Validator{}.Validate(ctx, validation.Input{Target: target.Interface(), Data: data, Fields: specs})
 }
 
 // FirstMessages is each failed path's first message, as Inertia's forms show them.
@@ -182,8 +254,11 @@ func (n *node) fill(value reflect.Value, data map[string]any) {
 			continue
 		}
 		if len(child.names) > 0 {
-			if nested, ok := item.(map[string]any); ok {
+			switch nested := item.(type) {
+			case map[string]any:
 				child.fill(value.Field(i), nested)
+			case []any:
+				child.fill(value.Field(i), indexed(nested))
 			}
 			continue
 		}
@@ -204,4 +279,13 @@ func (n *node) pointer(value reflect.Value, parts []string) any {
 		return n.children[name].pointer(value.Field(i), parts[1:])
 	}
 	return nil
+}
+
+// indexed is a list as a map by index ("0", "1"…), for paths through list items.
+func indexed(items []any) map[string]any {
+	out := make(map[string]any, len(items))
+	for i, item := range items {
+		out[strconv.Itoa(i)] = item
+	}
+	return out
 }

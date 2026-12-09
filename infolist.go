@@ -74,13 +74,6 @@ type Infolisted interface {
 
 // ---------------------------------------------------------------- RepeatableEntry
 
-// TableColumn is a column heading of a RepeatableEntry shown as a table.
-type TableColumn struct {
-	Label     string
-	Width     string
-	Alignment string
-}
-
 // RepeatableEntry shows the same entries for each item of a list (related records, a JSON
 // array), as cards, a grid or a table. Each item's entries read the item as their record
 // (a scalar item as the state `value`). PHP: Infolists\Components\RepeatableEntry.
@@ -91,7 +84,7 @@ type RepeatableEntry struct {
 	columns    any
 	contained  bool
 	grid       any
-	table      []TableColumn
+	table      []*TableColumn
 }
 
 // NewRepeatableEntry returns a repeatable entry for a relationship or list attribute.
@@ -129,7 +122,7 @@ func (e *RepeatableEntry) Grid(columns any) *RepeatableEntry {
 }
 
 // Table shows the items as table rows, with these column headings (one per entry).
-func (e *RepeatableEntry) Table(columns ...TableColumn) *RepeatableEntry {
+func (e *RepeatableEntry) Table(columns ...*TableColumn) *RepeatableEntry {
 	e.table = columns
 	return e
 }
@@ -164,14 +157,12 @@ func (e *RepeatableEntry) ToSchema(ctx *SchemaContext) Map {
 	if len(e.table) > 0 {
 		table := make([]Map, len(e.table))
 		for i, column := range e.table {
-			m := Map{"label": column.Label}
+			name := ""
 			if i < len(e.components) {
 				schema := e.components[i].ToSchema(&SchemaContext{Scope: s})
-				putValue(m, "name", schema["name"])
+				name, _ = schema["name"].(string)
 			}
-			putString(m, "width", column.Width)
-			putString(m, "alignment", column.Alignment)
-			table[i] = m
+			table[i] = column.schema(name, false)
 		}
 		props["table"] = table
 	}

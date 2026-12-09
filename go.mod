@@ -2,7 +2,10 @@ module github.com/alfasixbh/alfakit-go
 
 go 1.27
 
-require go.laravel.com v0.2.0
+require (
+	github.com/yuin/goldmark v1.8.7
+	go.laravel.com v0.2.0
+)
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

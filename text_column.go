@@ -456,7 +456,7 @@ func (c *TextColumn) formatOne(cell *Cell) any {
 		text = LimitWords(text, c.wordLimit, c.limitEnd)
 	}
 	if c.markdown {
-		text = markdown(text)
+		text = MarkdownToHTML(text)
 	}
 	prefix, suffix := "", ""
 	if c.prefix != nil {

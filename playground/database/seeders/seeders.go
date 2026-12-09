@@ -50,6 +50,12 @@ func database(ctx context.Context) error {
 		}
 	}
 
+	for _, name := range []string{"News", "Guides", "Releases"} {
+		now := time.Now().UTC()
+		if err := db.Table("categories").Insert(ctx, db.Values{"name": name, "created_at": now, "updated_at": now}); err != nil {
+			return err
+		}
+	}
 	return seedCommentsAndTags(ctx)
 }
 

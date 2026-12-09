@@ -1,6 +1,7 @@
 package alfakit
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -602,7 +603,7 @@ func sanitizeHTMLAttribute(element, attribute, value string) (string, bool) {
 			allowed := false
 			switch property {
 			case "color", "background-color":
-				allowed = isSafeColor(propertyValue)
+				allowed = IsSafeColor(propertyValue)
 			case "text-align":
 				propertyValue = strings.ToLower(propertyValue)
 				allowed = slices.Contains([]string{"start", "end", "center", "justify", "left", "right"}, propertyValue)
@@ -618,7 +619,7 @@ func sanitizeHTMLAttribute(element, attribute, value string) (string, bool) {
 		}
 		return strings.Join(parts, "; "), len(kept) > 0
 	case attribute == "data-color":
-		return strings.TrimSpace(value), isSafeColor(value)
+		return strings.TrimSpace(value), IsSafeColor(value)
 	case (attribute == "width" || attribute == "height") && element == "img":
 		value = strings.ToLower(strings.TrimSpace(value))
 		number := strings.TrimSuffix(value, "px")
@@ -660,9 +661,9 @@ func isHex(text string) bool {
 	return true
 }
 
-// isSafeColor is `Html::isSafeColor()`: hex, `rgb()`/`hsl()` with plain numbers, or a
+// IsSafeColor is `Html::IsSafeColor()`: hex, `rgb()`/`hsl()` with plain numbers, or a
 // colour keyword.
-func isSafeColor(color string) bool {
+func IsSafeColor(color string) bool {
 	color = strings.TrimSpace(color)
 	if hex, ok := strings.CutPrefix(color, "#"); ok {
 		return (len(hex) == 3 || len(hex) == 4 || len(hex) == 6 || len(hex) == 8) && isHex(hex)
@@ -726,4 +727,27 @@ func SanitizeCSSColor(value any) (string, bool) {
 		return color, true
 	}
 	return color, len(color) >= 3 && len(color) <= 20 && isASCIIAlphaText(color)
+}
+
+// anchorTag and anchorHref find links and their `href` in sanitised HTML.
+var (
+	anchorTag  = regexp.MustCompile(`(?i)<a\b[^>]*>`)
+	anchorHref = regexp.MustCompile(`(?is)\shref\s*=\s*(["'])(.*?)["']`)
+)
+
+// sanitizeHTMLLinks is SanitizeHTML, then drops the `href` of links whose scheme is not one
+// of protocols (RichEditor `linkProtocols()`, PHP RichEditor::dropDisallowedLinks()); nil
+// keeps the default schemes.
+func sanitizeHTMLLinks(markup string, protocols []string) string {
+	clean := SanitizeHTML(markup)
+	if protocols == nil {
+		return clean
+	}
+	return anchorTag.ReplaceAllStringFunc(clean, func(tag string) string {
+		href := anchorHref.FindStringSubmatch(tag)
+		if href == nil || isSafeURL(DecodeEntities(href[2]), protocols) {
+			return tag
+		}
+		return strings.Replace(tag, href[0], "", 1)
+	})
 }

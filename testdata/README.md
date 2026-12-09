@@ -9,7 +9,7 @@ which cases are skipped and why.
 
 | Folder | Source | Used by |
 | --- | --- | --- |
-| `forms/` | Rust repo commit `af6bbb1` | `forms_fixtures_test.go`, `layout_fixtures_test.go` (layout classes, `_Component`) |
+| `forms/` | Rust repo commit `af6bbb1` (all 54 class files and `state/`; the field files are the forms port's) | `forms_fixtures_test.go`; `fields_fixtures_test.go` and `editors_test.go` (every field class: `_Field` … `MorphToSelect`, built or skipped with a reason); `layout_fixtures_test.go` (layout classes, `_Component`) |
 | `infolists/` | Rust repo branch `port/layout` commit `44b13ba` (generated from a clean PHP tree) | `infolists_fixtures_test.go` |
 | `state/formatting.json` | Rust repo commit `49de081` | `formatting_fixtures_test.go` |
 | `pages/ViewRecord.json` | Rust repo branch `port/layout` commit `44b13ba` | `pages_fixtures_test.go` (view page) |
@@ -19,7 +19,7 @@ which cases are skipped and why.
 | `panel/` | Rust repo commit `894e840` | `panel_fixtures_test.go` (`Panel.json` shared props, navigation, menu items, themes, `translations.json`) |
 | `pages/Login.json`, `Register.json`, `RequestPasswordReset.json`, `ResetPassword.json`, `EditProfile.json`, `EmailVerificationPrompt.json`, `Dashboard.json`, `Page.json` | Rust repo commit `894e840` | `panel_fixtures_test.go`; `Login`, `Register`, `RequestPasswordReset`, `ResetPassword`, `EmailVerificationPrompt` and `Dashboard` also `playground/tests/feature/panel_config_test.go` |
 | `endpoints/internal.global-search.json`, `internal.command-palette.json`, `internal.locale.json` | Rust repo commit `894e840` | `playground/tests/feature/panel_config_test.go` |
-| `endpoints/` (the rest, except below) | Rust repo **working tree** on 2026-12-08 (not yet committed there) | `playground/tests/feature/fixtures_test.go` (token statuses, delete modal, create errors); the rest of `internal.actions.execute.json` and `auth.logout.json` are the reference for `panel_test.go` |
+| `endpoints/` (the rest, except below) | Rust repo **working tree** on 2026-12-08 (not yet committed there) | `playground/tests/feature/fixtures_test.go` (token statuses, delete modal, create errors); the rest of `internal.actions.execute.json` and `auth.logout.json` are the reference for `panel_test.go`; `internal.schema.refresh.json`, `internal.schema.options.json`, `internal.uploads.store.json` and `internal.uploads.destroy.json` are the reference for `playground/tests/feature/forms_test.go` |
 | `endpoints/internal.actions.{execute,modal,download}.json`, `endpoints/internal.notifications.*.json` | Rust repo commit `894e840` (identical to the files above where both exist) | `playground/tests/feature/actions_test.go` |
 | `widgets/` | Rust repo commit `af6bbb1` | `widgets_fixtures_test.go` (cases skipped are listed there) |
 | `pages/RelationManager.json`, `pages/NestedResource.json` | Rust repo commit `f5cc19e` | `relations_fixtures_test.go` (the comments manager, lazy and loaded) and `playground/tests/feature/widgets_test.go` `TestNestedPagesMatchPHP` (titles, breadcrumbs, header actions, the 404) |

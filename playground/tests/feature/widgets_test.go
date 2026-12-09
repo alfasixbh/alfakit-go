@@ -38,10 +38,6 @@ func withCommentsAndTags(t *testing.T, client *laraveltest.Client) {
 	}
 }
 
-func jsonClient(client *laraveltest.Client) *laraveltest.Client {
-	return client.WithHeader("Accept", "application/json")
-}
-
 func cellTexts(rows []map[string]any, column string) []string {
 	var texts []string
 	for _, row := range rows {

@@ -454,7 +454,9 @@ func ExecuteAction(chain []*Action, c *ActionContext, request RunRequest, env Ru
 		if err := runHooks(action.beforeFormValidated, call); err != nil {
 			return interrupted(name, err)
 		}
-		values, errs, err := form.Validate(call.Context(), state, call.Scope)
+		// Fields the browser did not send take the action's own record's values (none for a
+		// create action), never the page's record a relation manager's scope carries.
+		values, errs, err := form.Validate(call.Context(), state, call.Scope.WithRecord(c.Record))
 		if err == nil {
 			err = call.Scope.Err()
 		}

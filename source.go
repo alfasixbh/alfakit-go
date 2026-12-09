@@ -175,6 +175,8 @@ type OptionsQuery struct {
 	Relation       string
 	TitleAttribute string
 	Search         string
+	// Keys, when set, limits the options to these keys (labels of chosen values).
+	Keys []any
 	// Limit is the most options returned; 0 for all.
 	Limit int
 }
