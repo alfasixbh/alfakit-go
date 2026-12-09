@@ -260,3 +260,23 @@ func TestSignOut(t *testing.T) {
 	visit(t, client.WithoutRedirects(), "/admin/logout", map[string]any{}).AssertRedirect("/admin/login").AssertGuest()
 	_ = http.StatusOK
 }
+
+// TestEveryAdvertisedEndpointIsServed checks that the panel prop names no internal endpoint
+// that no route serves: a renderer that calls one gets a 404 (an unserved endpoint once made
+// React retry in a loop). A GET to a POST route answers 405, which proves the route exists.
+func TestEveryAdvertisedEndpointIsServed(t *testing.T) {
+	client, _ := panel(t)
+
+	endpoints := client.Get("/admin/posts").AssertOK().Prop[map[string]any]("alfakit.endpoints")
+	if len(endpoints) == 0 {
+		t.Fatal("the panel prop has no endpoints")
+	}
+	// An endpoint of a feature not ported is a 404, so the check below can tell.
+	client.WithHeader("Accept", "application/json").Get("/admin/_alfakit/shortcuts").AssertNotFound()
+	for name, url := range endpoints {
+		status := client.WithHeader("Accept", "application/json").Get(url.(string)).Status
+		if status == http.StatusNotFound {
+			t.Errorf("endpoint %s (%s) answers 404: no route serves it", name, url)
+		}
+	}
+}

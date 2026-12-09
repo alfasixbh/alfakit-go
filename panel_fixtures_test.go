@@ -323,7 +323,9 @@ func stripOrigin(value any) any {
 func caseProps(t *testing.T, c fixtureCase) map[string]any {
 	t.Helper()
 	body := c["response"].(map[string]any)["body"].(map[string]any)
-	return stripOrigin(body["props"]).(map[string]any)
+	props := stripOrigin(body["props"]).(map[string]any)
+	withoutUnservedEndpoints(props["alfakit"])
+	return props
 }
 
 // sharedFor builds the alfakit prop as the routes would for the case's request.
@@ -357,6 +359,20 @@ func (c panelCase) shared(t *testing.T) (Map, *Panel) {
 	assertJSON(t, "translations", shared["translations"], english.Group("ui"))
 	shared["translations"] = "<translations>"
 	return shared, p
+}
+
+// unservedEndpoints are the PHP endpoints of features not ported: the module leaves them
+// out of the panel prop (as PHP does for a feature that is off) rather than advertise a URL
+// no route serves.
+var unservedEndpoints = []string{"schemaDeferred", "tableTotals", "tableViews", "tableCells", "pageCall", "undo", "dashboardLayout", "conflicts", "uploadChunks", "shortcuts"}
+
+// withoutUnservedEndpoints drops unservedEndpoints from a fixture's `alfakit` prop.
+func withoutUnservedEndpoints(alfakit any) {
+	prop, _ := alfakit.(map[string]any)
+	endpoints, _ := prop["endpoints"].(map[string]any)
+	for _, key := range unservedEndpoints {
+		delete(endpoints, key)
+	}
 }
 
 func TestPanelSharedPropsMatchPHP(t *testing.T) {

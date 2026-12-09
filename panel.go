@@ -1001,8 +1001,11 @@ func (p *Panel) errorNotificationsSchema(t Translator) Map {
 	return out
 }
 
-// endpoints are the internal endpoints the renderers call (`PanelEndpoints`). Some are not
-// served yet; the renderers call them only for features this module does not send.
+// endpoints are the internal endpoints the renderers call (`PanelEndpoints`): only those a
+// route serves. The optional ones of features not ported (deferred schemas and totals, saved
+// views, the spreadsheet, page calls, undo, customizable dashboards, edit conflicts, chunked
+// uploads, keyboard shortcuts) are left out, as PHP leaves out a feature that is off, so a
+// renderer never calls an endpoint that answers 404.
 func (p *Panel) endpoints() Map {
 	endpoint := func(path string) string { return p.URL("_alfakit/" + path) }
 	return Map{
@@ -1011,24 +1014,14 @@ func (p *Panel) endpoints() Map {
 		"schemaRefresh":           endpoint("schema/refresh"),
 		"schemaOptions":           endpoint("schema/options"),
 		"schemaValidate":          endpoint("schema/validate"),
-		"schemaDeferred":          endpoint("schema/deferred"),
 		"tableCell":               endpoint("table/cell"),
 		"tableReorder":            endpoint("table/reorder"),
 		"tableColumns":            endpoint("table/columns"),
-		"tableTotals":             endpoint("table/totals"),
-		"tableViews":              endpoint("table/views"),
-		"tableCells":              endpoint("table/cells"),
 		"locale":                  endpoint("locale"),
-		"pageCall":                endpoint("pages/call"),
-		"undo":                    endpoint("actions/undo"),
-		"dashboardLayout":         endpoint("dashboard/layout"),
-		"conflicts":               endpoint("conflicts"),
 		"upload":                  endpoint("uploads"),
 		"uploadDestroy":           endpoint("uploads"),
-		"uploadChunks":            endpoint("uploads/chunks"),
 		"globalSearch":            endpoint("global-search"),
 		"commandPalette":          endpoint("command-palette"),
-		"shortcuts":               endpoint("shortcuts"),
 		"notifications":           endpoint("notifications"),
 		"notificationsReadAll":    endpoint("notifications/read-all"),
 		"notificationsDestroyAll": endpoint("notifications"),
