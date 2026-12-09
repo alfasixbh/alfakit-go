@@ -207,7 +207,61 @@ func (f *tableFixtures) tableOn(file, name string, table *Table, source DataSour
 	f.t.Helper()
 	c := f.caseOf(file, name)
 	schema := f.render(table, stateOf(c), source, false)
-	f.compareTable(file+" / "+name, schema, c["json"])
+	want := c["json"]
+	if keys, ok := postgresNullKeys[file+" / "+name]; ok && db.From(f.ctx).Dialect() == db.Postgres {
+		want = nullsAtTheOtherEnd(want, keys)
+	}
+	f.compareTable(file+" / "+name, schema, want)
+}
+
+// postgresNullKeys are the cases that order by a column some seeded posts leave empty, and
+// those posts' keys. PostgreSQL sorts NULL last going up and first going down; SQLite and
+// MySQL, where the PHP fixtures come from, do the opposite, and the PHP package (like
+// Laravel) leaves each database's order alone. On PostgreSQL these rows, and their "No
+// value" group, are expected at the other end.
+var postgresNullKeys = map[string][]string{
+	"Table / sort: requested column":                            {"4"},      // rating
+	"Table / sort: relationship column (correlated sub-select)": {"4"},      // author.name
+	"Table / sort: defaultSort on a column that is not shown":   {"2", "4"}, // published_at
+	"Table / groups: defaultGroup(Group) adds it to the groups": {"4"},      // rating
+	"Table / groups: by relationship":                           {"4"},      // author.name
+}
+
+// nullsAtTheOtherEnd moves the records with the given keys, and the group whose key is
+// empty, from the start of their lists to the end or from the end to the start.
+func nullsAtTheOtherEnd(want any, keys []string) any {
+	expected, ok := want.(map[string]any)
+	if !ok {
+		return want
+	}
+	moved := map[string]any{}
+	for name, value := range expected {
+		moved[name] = value
+	}
+	move := func(list []any, empty func(item map[string]any) bool) []any {
+		var rows, nulls []any
+		for _, item := range list {
+			if object, ok := item.(map[string]any); ok && empty(object) {
+				nulls = append(nulls, item)
+			} else {
+				rows = append(rows, item)
+			}
+		}
+		if len(nulls) == 0 || len(rows) == 0 {
+			return list
+		}
+		if first, ok := list[0].(map[string]any); ok && empty(first) {
+			return append(rows, nulls...)
+		}
+		return append(nulls, rows...)
+	}
+	if records, ok := expected["records"].([]any); ok {
+		moved["records"] = move(records, func(record map[string]any) bool { return slices.Contains(keys, fmt.Sprint(record["key"])) })
+	}
+	if groups, ok := expected["recordGroups"].([]any); ok {
+		moved["recordGroups"] = move(groups, func(group map[string]any) bool { return group["key"] == "" || group["key"] == nil })
+	}
+	return moved
 }
 
 func (f *tableFixtures) compareTable(what string, schema Map, want any) {

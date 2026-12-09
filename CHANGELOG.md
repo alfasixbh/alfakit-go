@@ -48,6 +48,14 @@ release (v0.2, v0.3) may change the API.
 
 ### Fixed
 
+- PostgreSQL: a boolean or ternary filter on an integer column (`rating`) no longer fails
+  with "unable to encode true into binary format for int4"; on PostgreSQL a boolean is
+  compared with the column's text ('1'/'true', '0'/'false'), which fits both column types.
+- PostgreSQL: marking a notification whose id is not a UUID read gives 404, as on SQLite and
+  MySQL, instead of a 500 from the uuid column.
+- The table fixtures expect rows with an empty sort or group column, and the "No value"
+  group, at the other end on PostgreSQL, which sorts NULL last going up (as the PHP package
+  does there); SQLite keeps the strict PHP order.
 - Searching the options of a relationship select, a relationship filter and an
   associate/attach modal ignores case on PostgreSQL (`ilike`) and on MySQL and MariaDB with
   a case-sensitive collation (`lower()`), as table search already did.

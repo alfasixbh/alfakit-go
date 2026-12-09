@@ -133,7 +133,7 @@ func (t *TableSource) apply(q *db.Query, table string, c Constraint, follow bool
 	}
 	switch c.Kind {
 	case ConstraintEquals:
-		return q.WhereEq(qualify(c.Column), c.Value)
+		return whereEquals(q, qualify(c.Column), c.Value, false)
 	case ConstraintIn:
 		if len(c.Values) == 0 {
 			return nothing(q)
@@ -180,7 +180,7 @@ func (t *TableSource) apply(q *db.Query, table string, c Constraint, follow bool
 		}
 		switch inner.Kind {
 		case ConstraintEquals:
-			return q.WhereNe(qualify(inner.Column), inner.Value)
+			return whereEquals(q, qualify(inner.Column), inner.Value, true)
 		case ConstraintIn:
 			return q.WhereNotIn(qualify(inner.Column), inner.Values)
 		case ConstraintNull:
@@ -238,6 +238,36 @@ func (t *TableSource) relatedQuery(relation *BelongsTo, constraints []Constraint
 		q = t.apply(q, relation.Table, constraint, false)
 	}
 	return q
+}
+
+// whereEquals adds `column = value` (or `<>`). A boolean (a toggle or ternary filter) may
+// meet an integer column: SQLite and MySQL store booleans as 0 and 1 and compare either, but
+// PostgreSQL has no integer = boolean, so there the column's text is compared with both
+// spellings ('1'/'true', '0'/'false'), which fits boolean and integer columns alike.
+func whereEquals(q *db.Query, column string, value any, negate bool) *db.Query {
+	flag, isBool := value.(bool)
+	if !isBool {
+		if negate {
+			return q.WhereNe(column, value)
+		}
+		return q.WhereEq(column, value)
+	}
+	return q.WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
+		if conn.Dialect() != db.Postgres {
+			if negate {
+				return group.WhereNe(column, flag)
+			}
+			return group.WhereEq(column, flag)
+		}
+		texts, operator := "('1', 'true')", " in "
+		if !flag {
+			texts = "('0', 'false')"
+		}
+		if negate {
+			operator = " not in "
+		}
+		return group.WhereRaw("cast(" + conn.Dialect().Quote(column) + " as text)" + operator + texts)
+	})
 }
 
 // search adds `(col like ? or … or exists (related like ?))` for a term, with LIKE's

@@ -138,6 +138,11 @@ func UnreadNotificationsCount(ctx context.Context, notifiable Notifiable) (int, 
 // MarkNotification marks one notification read (or unread) and returns the unread count;
 // found is false when it isn't the notifiable's.
 func MarkNotification(ctx context.Context, notifiable Notifiable, id string, unread bool) (count int, found bool, err error) {
+	// Notification ids are UUIDs: anything else is not found. PostgreSQL's uuid column would
+	// refuse to compare it (a 500), where SQLite and MySQL find nothing.
+	if !isUUID(id) {
+		return 0, false, nil
+	}
 	exists, err := notifiable.query().WhereEq("id", id).Count(ctx)
 	if err != nil || exists == 0 {
 		return 0, false, err
@@ -230,4 +235,22 @@ func (p *Panel) notificationsDestroyAll(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return web.JSON(Map{"ok": true, "unreadCount": 0})
+}
+
+// isUUID reports whether text is a UUID in its usual spelling (8-4-4-4-12 hexadecimal digits).
+func isUUID(text string) bool {
+	if len(text) != 36 {
+		return false
+	}
+	for i, c := range text {
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return false
+			}
+		case !('0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'):
+			return false
+		}
+	}
+	return true
 }

@@ -159,10 +159,18 @@ await check('rich and markdown editors', async () => {
 
 await check('file uploads', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
-  await field('cover').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: png })
+  // A renderer lists the file's name as soon as it is picked, while it still uploads (Vue
+  // shows "Uploading…" under it): wait for the upload to answer and finish before saving.
+  const upload = (input, file) => Promise.all([
+    page.waitForResponse((response) => response.url().includes('/_alfakit/uploads') && response.request().method() === 'POST', { timeout: 10000 }),
+    field(input).setInputFiles(file),
+  ])
+  const settled = () => page.getByText('Uploading…').first().waitFor({ state: 'detached', timeout: 10000 })
+  await upload('cover', { name: 'cover.png', mimeType: 'image/png', buffer: png })
   await page.getByText('cover.png').first().waitFor({ timeout: 10000 })
-  await field('attachments').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
+  await upload('attachments', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
   await page.getByText('notes.txt').first().waitFor({ timeout: 10000 })
+  await settled()
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await toast('Saved')
   await page.reload()

@@ -27,23 +27,25 @@ func articles(t *testing.T) *laraveltest.Client {
 // article reads one column of an article.
 func article(t *testing.T, client *laraveltest.Client, id int, column string) any {
 	t.Helper()
-	row := map[string]any{}
-	rows, err := db.From(client.Context()).QueryContext(client.Context(), fmt.Sprintf("select %s from articles where id = ?", column), id)
+	// The query builder writes each database's placeholders ($1 on PostgreSQL).
+	values, err := db.Table("articles").WhereEq("id", id).Pluck[any](client.Context(), column)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
-	if rows.Next() {
-		var value any
-		if err := rows.Scan(&value); err != nil {
-			t.Fatal(err)
-		}
-		if bytes, ok := value.([]byte); ok {
-			value = string(bytes) // MySQL returns text as bytes
-		}
-		row[column] = value
+	if len(values) == 0 {
+		return nil
 	}
-	return row[column]
+	switch value := values[0].(type) {
+	case []byte:
+		return string(value) // MySQL returns text as bytes
+	case bool: // PostgreSQL's boolean; SQLite and MySQL store 0 and 1
+		if value {
+			return int64(1)
+		}
+		return int64(0)
+	default:
+		return value
+	}
 }
 
 func TestArticleFiltersRunInSQL(t *testing.T) {

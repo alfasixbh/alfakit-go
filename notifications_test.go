@@ -222,3 +222,20 @@ func TestParseQuery(t *testing.T) {
 		"token": "a+b", "action": "go", "records": []any{"1", "2"}, "arguments": map[string]any{"step": "2"}, "bulk": "1",
 	})
 }
+
+// A notification id that isn't a UUID is not found on every database (PostgreSQL's uuid
+// column would refuse to compare it).
+func TestNotificationIDsAreUUIDs(t *testing.T) {
+	for id, want := range map[string]bool{
+		"0f8fad5b-d9cb-469f-a165-70867728950e": true,
+		"0F8FAD5B-D9CB-469F-A165-70867728950E": true,
+		"missing":                              false,
+		"0f8fad5b-d9cb-469f-a165-70867728950":  false,
+		"0f8fad5bxd9cb-469f-a165-70867728950e": false,
+		"0f8fad5b-d9cb-469f-a165-70867728950g": false,
+	} {
+		if isUUID(id) != want {
+			t.Errorf("isUUID(%q) = %v", id, !want)
+		}
+	}
+}
