@@ -200,11 +200,15 @@ func sanitizeAttribute(element, key, value string, protocols []string) (string, 
 
 // safeURL is a relative URL or one with an allowed scheme.
 func safeURL(value string, schemes []string) bool {
+	// Browsers drop control characters and spaces around and inside a scheme
+	// (`\x01javascript:`, `java\tscript:`): refuse any control character at all.
+	if strings.IndexFunc(value, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+		return false
+	}
 	trimmed := strings.TrimSpace(value)
 	match := urlScheme.FindStringSubmatch(trimmed)
 	if match == nil {
-		// Relative, but not protocol tricks hidden behind control characters.
-		return !strings.ContainsAny(trimmed, "\x00\t\n\r")
+		return true
 	}
 	return slices.Contains(schemes, strings.ToLower(match[1]))
 }

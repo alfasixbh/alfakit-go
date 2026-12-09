@@ -31,8 +31,10 @@ const (
 	uploadVideosLabel = "Videos"
 	uploadAudioLabel  = "Audio"
 	uploadTextLabel   = "Text"
-	uploadInvalidType = "This type of file is not allowed."
-	uploadTooLarge    = "The file may not be greater than :max kilobytes."
+	uploadInvalidType = "This file type is not allowed."
+	uploadTooLarge    = "This file is too large."
+	uploadTooSmall    = "This file is too small."
+	uploadUnavailable = "This upload is no longer available. Upload the file again."
 	uploadUnknownFile = "The :attribute field has a file that can't be used."
 )
 
@@ -825,6 +827,17 @@ func (f *FileUpload) Rules(s *Scope) FieldRules {
 			if !known {
 				return &validation.Failure{Rule: "file", Message: uploadUnknownFile}
 			}
+			if strings.HasPrefix(path, temporaryPrefix) && s.Request != nil {
+				// The upload endpoint applied the policy the browser sent (or none): check
+				// the file against this field's own limits.
+				upload, found := findTemporary(s.Request, path)
+				if !found || upload.Owner != uploadOwner(s.User) {
+					return &validation.Failure{Rule: "file", Message: uploadUnavailable}
+				}
+				if message := f.temporaryUploadError(upload); message != "" {
+					return &validation.Failure{Rule: "file", Message: message}
+				}
+			}
 		}
 		return nil
 	})})
@@ -835,6 +848,27 @@ func (f *FileUpload) Rules(s *Scope) FieldRules {
 		rules.Nest(strconv.Itoa(i), item)
 	}
 	return rules
+}
+
+// temporaryUploadError is why an uploaded file can't be used by this field, or "": its
+// size against MaxSize and MinSize (kilobytes, rounded up), its detected type against
+// Image and AcceptedFileTypes (PHP getTemporaryUploadError; image dimensions are not checked).
+func (f *FileUpload) temporaryUploadError(upload temporaryUpload) string {
+	size := int((upload.Size + 1023) / 1024)
+	if f.maxSize != nil && size > *f.maxSize {
+		return uploadTooLarge
+	}
+	if f.minSize != nil && size < *f.minSize {
+		return uploadTooSmall
+	}
+	mime := strings.ToLower(upload.Mime)
+	if f.image && !strings.HasPrefix(mime, "image/") {
+		return uploadInvalidType
+	}
+	if types := f.accepted(); len(types) > 0 && !(uploadPolicy{Types: types}).accepts(mime, upload.Name) {
+		return uploadInvalidType
+	}
+	return ""
 }
 
 // save moves the user's temporary uploads to the field's disk and directory, and deletes

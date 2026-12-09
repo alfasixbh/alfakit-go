@@ -41,8 +41,12 @@ func TestSanitizeHTML(t *testing.T) {
 		`<span style="color: #f00; position: fixed">red</span>`:               `<span style="color: #f00">red</span>`,
 		`<img src="data:text/html;base64,xx"><img src="/a.png" width="20px">`: `<img /><img src="/a.png" width="20" />`,
 		`<custom>kept text</custom><p class="alfakit-x evil">a</p>`:           `kept text<p class="alfakit-x">a</p>`,
-		`plain & simple`: `plain &amp; simple`,
-		`plain text`:     `plain text`,
+		"<a href=\"&#1;javascript:alert(1)\">x</a>":                           `<a rel="noopener noreferrer nofollow">x</a>`,
+		"<a href=\"\x1fjavascript:alert(1)\">x</a>":                           `<a rel="noopener noreferrer nofollow">x</a>`,
+		"<a href=\"java\tscript:alert(1)\">x</a>":                             `<a rel="noopener noreferrer nofollow">x</a>`,
+		`<a href="/docs?a=1">x</a>`:                                           `<a href="/docs?a&#61;1" rel="noopener noreferrer nofollow">x</a>`,
+		`plain & simple`:                                                      `plain &amp; simple`,
+		`plain text`:                                                          `plain text`,
 	} {
 		if got := SanitizeHTML(in); got != want {
 			t.Errorf("SanitizeHTML(%q)\n got %q\nwant %q", in, got, want)

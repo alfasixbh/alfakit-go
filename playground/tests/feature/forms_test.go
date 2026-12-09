@@ -176,8 +176,8 @@ func TestSchemaRefreshRunsAfterStateUpdated(t *testing.T) {
 	if !strings.Contains(string(mustJSON(t, res["components"])), `"statePath":"published_at"`) {
 		t.Error("published_at is not shown")
 	}
-	jsonClient(client).PostJSON("/admin/_alfakit/schema/refresh", map[string]any{"token": create, "component": "nope", "state": map[string]any{}}).
-		AssertNotFound()
+	assertMessage(t, jsonClient(client).PostJSON("/admin/_alfakit/schema/refresh", map[string]any{"token": create, "component": "nope", "state": map[string]any{}}).
+		AssertNotFound(), "Schema [nope] not found.")
 	jsonClient(client).PostJSON("/admin/_alfakit/schema/refresh", map[string]any{"token": "garbage", "component": "form"}).AssertBadRequest()
 }
 
@@ -198,7 +198,7 @@ func TestSchemaOptions(t *testing.T) {
 	if _, ok := icons["icons"]; !ok {
 		t.Errorf("icon picker: %v", icons)
 	}
-	jsonClient(client).Get(base + "&path=title&search=x").AssertNotFound()
+	assertMessage(t, jsonClient(client).Get(base+"&path=title&search=x").AssertNotFound(), "Select field not found.")
 }
 
 func TestUploadPolicies(t *testing.T) {
@@ -216,10 +216,12 @@ func TestUploadPolicies(t *testing.T) {
 	if policy == "" {
 		t.Fatal("no policy for attachments")
 	}
-	upload(t, client, url.Values{"policy": {policy}}, "pixel.png", pixel).AssertUnprocessable()
+	assertMessage(t, upload(t, client, url.Values{"policy": {policy}}, "pixel.png", pixel).AssertUnprocessable(), "This file type is not allowed.")
 	upload(t, client, url.Values{"policy": {policy}}, "notes.txt", []byte("hello")).AssertOK()
+	// HTML is never stored, even without a policy.
+	assertMessage(t, upload(t, client, nil, "x.html", []byte("<html><script>alert(1)</script></html>")).AssertUnprocessable(), "This file type is not allowed.")
 	// No file; a malformed key; a guest.
-	jsonClient(client).Upload("/admin/_alfakit/uploads", nil).AssertUnprocessable()
+	assertMessage(t, jsonClient(client).Upload("/admin/_alfakit/uploads", nil).AssertUnprocessable(), "The file field is required.")
 	jsonClient(client).DeleteJSON("/admin/_alfakit/uploads", map[string]any{"key": "../etc/passwd"}).AssertBadRequest()
 	jsonClient(tests.New(t)).Upload("/admin/_alfakit/uploads", nil, webtest.File{Field: "file", Name: "pixel.png", Content: pixel}).AssertUnauthorized()
 
@@ -246,5 +248,32 @@ func TestPagesBuildTheFormForTheirState(t *testing.T) {
 	create := client.Get("/admin/showcase-items/create").AssertOK()
 	if strings.Contains(string(mustJSON(t, create.Prop[any]("page.content.0.components"))), `"statePath":"published_at"`) {
 		t.Error("published_at is shown on the create page")
+	}
+}
+
+func assertMessage(t *testing.T, res *webtest.Response, want string) {
+	t.Helper()
+	if got := res.JSON[map[string]any]()["message"]; got != want {
+		t.Errorf("message: got %v, want %q", got, want)
+	}
+}
+
+// TestUploadsWithoutAPolicyMeetTheFieldsLimits uploads a text file without the cover's
+// policy and submits its key as the cover (an image field): the form refuses it and nothing
+// reaches the public disk.
+func TestUploadsWithoutAPolicyMeetTheFieldsLimits(t *testing.T) {
+	client := showcase(t)
+	create := token(t, client, "/admin/showcase-items/create")
+	key := upload(t, client, nil, "notes.txt", []byte("hello")).AssertOK().JSON[map[string]any]()["key"].(string)
+	res := jsonClient(client).PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "action": "create", "data": map[string]any{"title": "X", "cover": []any{key}}}).
+		AssertUnprocessable().JSON[map[string]any]()
+	if got := string(mustJSON(t, res["errors"])); got != `{"cover":["This file type is not allowed."]}` {
+		t.Errorf("errors: %s", got)
+	}
+	for file, err := range client.Disk("public").AllFiles(client.Context(), "") {
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Errorf("public disk has %s", file)
 	}
 }

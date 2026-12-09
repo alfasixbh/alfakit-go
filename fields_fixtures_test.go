@@ -516,7 +516,7 @@ func TestFieldFixtures(t *testing.T) {
 						}
 						if _, sealed := want["uploadPolicy"]; sealed {
 							// Sealing needs the application's key: outside a request, check the
-							// field has a policy to seal (TestUploadPolicy opens a real one).
+							// field has a policy to seal (the playground's TestUploadPolicies uses real ones).
 							upload, isUpload := first.(*FileUpload)
 							if _, has := m["uploadPolicy"]; has {
 								m["uploadPolicy"] = "<encrypted>"

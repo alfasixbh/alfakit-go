@@ -3,9 +3,9 @@ package alfakit
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/storage"
@@ -25,6 +25,10 @@ import (
 //   - `DELETE _alfakit/uploads` `{key}`: deletes one of the user's temporary uploads.
 //
 // The form moves temporary uploads to the field's disk when it is saved (FileUpload.save).
+
+// blockedUploadTypes are never stored, whatever a policy accepts: they run in a browser or
+// on a server (PHP `alfakit.uploads.blocked_mime_types`).
+var blockedUploadTypes = []string{"text/html", "image/svg+xml", "application/javascript", "text/javascript", "application/x-php", "application/xhtml+xml"}
 
 // uploadRequest is the body of `POST _alfakit/uploads`.
 type uploadRequest struct {
@@ -53,7 +57,7 @@ func (p *Panel) storeUpload(r *web.Request) *web.Response {
 	file := body.File
 	mime := file.ContentType()
 
-	if !policy.accepts(mime, file.Name) {
+	if slices.Contains(blockedUploadTypes, strings.ToLower(mime)) || !policy.accepts(mime, file.Name) {
 		return web.Invalid("file", uploadInvalidType)
 	}
 	if policy.Max != nil && file.Size > int64(*policy.Max)*1024 {
@@ -68,7 +72,7 @@ func (p *Panel) storeUpload(r *web.Request) *web.Response {
 	if _, err := file.StoreAs(r, disk, temporaryDirectory, name); err != nil {
 		return web.Fail(err)
 	}
-	meta, err := json.Marshal(temporaryUpload{Name: file.Name, Size: file.Size, Mime: mime, Owner: owner, UploadedAt: now.UTC().Format(time.RFC3339)})
+	meta, err := json.Marshal(temporaryUpload{Name: file.Name, Size: file.Size, Mime: mime, Owner: owner, UploadedAt: now.UTC().Format("2006-01-02T15:04:05-07:00")})
 	if err != nil {
 		return web.Fail(err)
 	}
