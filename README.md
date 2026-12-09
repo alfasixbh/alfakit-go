@@ -60,7 +60,7 @@ laravel alfakit:install      # --panel=<id> --path=<path> --brand=<name> --force
 
 It adds `@alfakit/react` and the stylesheet to the Vite build, writes the panel's entry
 (`resources/js/alfakit/app.tsx`), stylesheet (`resources/css/alfakit.css`) and root view
-(`resources/views/alfakit.html`), and writes the panel package `admin/panel.go`, routed from
+(`resources/views/alfakit.html`), and writes the panel package `admin/admin.go`, routed from
 `routes/web.go`:
 
 ```go

@@ -45,6 +45,14 @@ jobs:
       - name: Tests (module)
         run: go test -count=1 ./...
 
+      # The feature tests read the playground's .env (SQLite) like a local run.
+      - name: Prepare the playground
+        working-directory: playground
+        run: |
+          cp .env.example .env
+          go build -o app .
+          ./app key:generate
+
       - name: Vet (playground)
         working-directory: playground
         run: go vet ./...
@@ -91,7 +99,7 @@ jobs:
         run: |
           mkdir -p "$PLAYWRIGHT_FROM"
           cd "$PLAYWRIGHT_FROM"
-          npm init -y > /dev/null
+          echo '{"name":"alfakit-browser-tests","private":true}' > package.json
           npm install @playwright/test@1
 
       - name: Run each script on a fresh database
