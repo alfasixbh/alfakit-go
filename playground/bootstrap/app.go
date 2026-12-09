@@ -34,6 +34,7 @@ func Options() laravel.Options {
 
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
+				RootView:  resources.RootView,
 				ErrorPage: "Error",
 			})
 		},

@@ -44,8 +44,9 @@ const visit = async (query) => {
 const row = (title) => page.locator('tbody tr').filter({ has: page.getByText(title, { exact: true }) }).first()
 const cellResponse = () => page.waitForResponse((response) => response.url().includes('/_alfakit/table/cell'))
 const toast = (text) => page.locator('[data-sonner-toast]').filter({ hasText: text }).first().waitFor({ timeout: 5000 })
-// The bulk actions bar's button (row actions are icon buttons without text).
-const bulkButton = (name) => page.locator('button').filter({ hasText: new RegExp(`^${name}$`) }).first()
+// The bulk actions bar's button, the first with exactly this text (Svelte keeps the spaces
+// around it).
+const bulkButton = (name) => page.locator('button').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first()
 const sorted = (list) => [...list].sort().join(',')
 
 await check('sign in', async () => {

@@ -1,7 +1,8 @@
 # AlfaKit for Laravel Go: playground
 
 A Laravel Go (0.2, beta) app that serves AlfaKit panels. The server side is the Go module at
-the root of this repository; the browser side is the published `@alfakit/react`, unchanged. The
+the root of this repository; the browser side is the published `@alfakit/react`, `@alfakit/vue`
+or `@alfakit/svelte`, unchanged. The
 same panel is built on Laravel Rust in `~/Herd/alfakit-rust`, so the two can be compared.
 
 ## Run it
@@ -13,6 +14,10 @@ npm run build
 ./app serve --host 127.0.0.1 --port 8100
 node tests/browser/smoke.mjs http://127.0.0.1:8100
 ```
+
+The build holds a React, a Vue and a Svelte entry; `ALFAKIT_RENDERER=vue ./app serve …` (or
+`svelte`) serves the same panels drawn by that renderer, and `../scripts/browser.sh vue 8311`
+runs every browser script against it.
 
 Open http://127.0.0.1:8100/admin and sign in with the seeded local account, `admin@example.com` /
 `password`. A second, read-only panel is at http://127.0.0.1:8100/team.
