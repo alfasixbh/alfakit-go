@@ -172,11 +172,21 @@ func (f *DatePicker) shifts() bool { return f.hasDate() && f.hasTime() && f.zone
 
 // normalize reads date text and writes it in the stored format; "" when unreadable.
 func (f *DatePicker) normalize(text string) string {
-	moment, ok := parseMoment(text)
+	moment, ok := f.parse(text)
 	if !ok {
 		return ""
 	}
 	return PHPDate(moment, f.StoredFormat())
+}
+
+// parse reads text in the picker's stored format first (`d/m/Y` is day first), then as
+// pickers send and databases store dates (ISO). Reading `01/10/2026` any other way would
+// swap day and month, as Carbon::parse() does.
+func (f *DatePicker) parse(text string) (time.Time, bool) {
+	if moment, ok := parseInFormat(text, f.StoredFormat()); ok {
+		return moment, true
+	}
+	return parseMoment(text)
 }
 
 func (f *DatePicker) bound(value any) string {
@@ -277,7 +287,7 @@ func (f *DatePicker) Hydrate(r *Record, _ *Scope) any {
 		if v == "" {
 			return v
 		}
-		parsed, ok := parseMoment(v)
+		parsed, ok := f.parse(v)
 		if !ok {
 			return v
 		}
@@ -303,7 +313,7 @@ func (f *DatePicker) Dehydrate(value any, s *Scope) (any, bool) {
 	if strings.TrimSpace(text) == "" {
 		return nil, f.keep(s)
 	}
-	moment, parsed := parseMoment(text)
+	moment, parsed := f.parse(text)
 	if !parsed {
 		return text, f.keep(s)
 	}
@@ -319,47 +329,50 @@ func (f *DatePicker) Dehydrate(value any, s *Scope) (any, bool) {
 func (f *DatePicker) Rules(s *Scope) FieldRules {
 	var own []Rule
 	if bound := f.bound(f.minDate); bound != "" {
-		own = append(own, NewRule("after_or_equal:"+bound, dateBound("after_or_equal", bound, func(order int) bool { return order >= 0 })))
+		own = append(own, NewRule("after_or_equal:"+bound, dateBound("after_or_equal", bound, f.parse, func(order int) bool { return order >= 0 })))
 	}
 	if bound := f.bound(f.maxDate); bound != "" {
-		own = append(own, NewRule("before_or_equal:"+bound, dateBound("before_or_equal", bound, func(order int) bool { return order <= 0 })))
+		own = append(own, NewRule("before_or_equal:"+bound, dateBound("before_or_equal", bound, f.parse, func(order int) bool { return order <= 0 })))
 	}
 	var days []string
 	for _, day := range f.disabledDates {
-		if moment, ok := parseMoment(day); ok {
+		if moment, ok := f.parse(day); ok {
 			days = append(days, PHPDate(moment, "Y-m-d"))
 		}
 	}
 	if len(days) > 0 {
-		own = append(own, Rule{Check: notOnDays(days)})
+		own = append(own, Rule{Check: notOnDays(days, f.parse)})
 	}
 	if f.hasDate() {
-		own = append(own, NewRule("date", isDate))
+		own = append(own, NewRule("date", isDate(f.parse)))
 	}
 	return f.baseRules(s, own...)
 }
 
-// isDate is PHP's `date` rule over the formats pickers send.
-var isDate = rule.Func(func(_ context.Context, field validation.Field) error {
-	text, ok := field.Value.(string)
-	if !ok {
-		return &validation.Failure{Rule: "date"}
-	}
-	if moment, ok := parseMoment(text); !ok || moment.Year() == 0 {
-		return &validation.Failure{Rule: "date"}
-	}
-	return nil
-})
+// isDate is PHP's `date` rule over the formats pickers send (the picker's own format
+// first).
+func isDate(parse func(string) (time.Time, bool)) validation.Rule {
+	return rule.Func(func(_ context.Context, field validation.Field) error {
+		text, ok := field.Value.(string)
+		if !ok {
+			return &validation.Failure{Rule: "date"}
+		}
+		if moment, ok := parse(text); !ok || moment.Year() == 0 {
+			return &validation.Failure{Rule: "date"}
+		}
+		return nil
+	})
+}
 
 // dateBound compares a value with a bound (both read as dates, times or date-times).
-func dateBound(name, bound string, accept func(order int) bool) validation.Rule {
-	limit, ok := parseMoment(bound)
+func dateBound(name, bound string, parse func(string) (time.Time, bool), accept func(order int) bool) validation.Rule {
+	limit, ok := parse(bound)
 	return rule.Func(func(_ context.Context, field validation.Field) error {
 		text, isText := field.Value.(string)
 		if !isText || !ok {
 			return nil
 		}
-		moment, parsed := parseMoment(text)
+		moment, parsed := parse(text)
 		if !parsed {
 			return nil // the `date` rule reports it
 		}
@@ -372,10 +385,10 @@ func dateBound(name, bound string, accept func(order int) bool) validation.Rule 
 
 // notOnDays refuses the disabled days, with the validator's `in` message (PHP's
 // `validation.in`).
-func notOnDays(days []string) validation.Rule {
+func notOnDays(days []string, parse func(string) (time.Time, bool)) validation.Rule {
 	return rule.Func(func(_ context.Context, field validation.Field) error {
 		text, _ := field.Value.(string)
-		if moment, ok := parseMoment(text); ok && contains(days, PHPDate(moment, "Y-m-d")) {
+		if moment, ok := parse(text); ok && contains(days, PHPDate(moment, "Y-m-d")) {
 			return &validation.Failure{Rule: "in"}
 		}
 		return nil
@@ -444,4 +457,97 @@ func parseClock(text string) (int, int, int, bool) {
 		return 0, 0, 0, false
 	}
 	return h, m, s, true
+}
+
+// parseInFormat is `DateTime::createFromFormat('!'.$format)` for the formats pickers use:
+// day (`d`, `j`), month (`m`, `n`), year (`Y`, `y`), hours (`H`, `G`, `h`, `g` with `A`/`a`),
+// minutes (`i`) and seconds (`s`); other letters are not read (false), anything else must
+// match literally and `\` escapes. False when the text does not match the format exactly.
+func parseInFormat(text, format string) (time.Time, bool) {
+	text = strings.TrimSpace(text)
+	year, month, day, hour, minute, second := 1970, 1, 1, 0, 0, 0
+	pm, twelve := -1, false
+	pos := 0
+	number := func(min, max int) (int, bool) {
+		end := pos
+		for end < len(text) && end-pos < max && text[end] >= '0' && text[end] <= '9' {
+			end++
+		}
+		if end-pos < min {
+			return 0, false
+		}
+		value, err := strconv.Atoi(text[pos:end])
+		pos = end
+		return value, err == nil
+	}
+	for i := 0; i < len(format); i++ {
+		var ok bool
+		switch c := format[i]; c {
+		case 'd':
+			day, ok = number(2, 2)
+		case 'j':
+			day, ok = number(1, 2)
+		case 'm':
+			month, ok = number(2, 2)
+		case 'n':
+			month, ok = number(1, 2)
+		case 'Y':
+			year, ok = number(4, 4)
+		case 'y':
+			year, ok = number(2, 2)
+			year += 2000
+			if year > 2069 {
+				year -= 100
+			}
+		case 'H':
+			hour, ok = number(2, 2)
+		case 'G':
+			hour, ok = number(1, 2)
+		case 'h':
+			hour, ok = number(2, 2)
+			twelve = true
+		case 'g':
+			hour, ok = number(1, 2)
+			twelve = true
+		case 'i':
+			minute, ok = number(2, 2)
+		case 's':
+			second, ok = number(2, 2)
+		case 'A', 'a':
+			if pos+2 <= len(text) {
+				switch strings.ToLower(text[pos : pos+2]) {
+				case "am":
+					pm, ok = 0, true
+				case "pm":
+					pm, ok = 1, true
+				}
+				pos += 2
+			}
+		case '\\':
+			i++
+			if i < len(format) && pos < len(text) && text[pos] == format[i] {
+				pos, ok = pos+1, true
+			}
+		default:
+			if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') {
+				return time.Time{}, false
+			}
+			if pos < len(text) && text[pos] == c {
+				pos, ok = pos+1, true
+			}
+		}
+		if !ok {
+			return time.Time{}, false
+		}
+	}
+	if pos != len(text) {
+		return time.Time{}, false
+	}
+	if twelve {
+		if hour < 1 || hour > 12 || pm < 0 {
+			return time.Time{}, false
+		}
+		hour = hour%12 + 12*pm
+	}
+	return validDate(year, month, day, hour, minute, second, 0, time.UTC)
 }
