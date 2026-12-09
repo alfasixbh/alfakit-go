@@ -315,3 +315,27 @@ func TestSuccessRedirectURLFollowsTheRule(t *testing.T) {
 		}
 	}
 }
+
+// TestRepeatableEntryTableNamesColumnsWithoutRendering checks that a RepeatableEntry shown as
+// a table names its columns without rendering the children for the page's record: their
+// callbacks only ever see the items' records (PHP 0.2.15, serializesChildSchema).
+func TestRepeatableEntryTableNamesColumnsWithoutRendering(t *testing.T) {
+	order := NewRecord(int64(1), map[string]any{"id": int64(1), "number": "ORD-1", "items": []any{
+		map[string]any{"id": int64(10), "name": "Pen"},
+		map[string]any{"id": int64(11), "name": "Ink"},
+	}})
+	var seen []any
+	entry := NewRepeatableEntry("items",
+		NewTextEntry("line").StateUsing(func(s *Scope) any {
+			seen = append(seen, s.Record.Key)
+			return s.Record.Text("name")
+		}),
+		NewTextEntry("name"),
+	).Table(NewTableColumn("Line"), NewTableColumn("Name"))
+	schemas := Schemas([]Component{entry}, viewScope(order, "en"), "")
+	assertJSON(t, "records seen", seen, []any{int64(10), int64(11)})
+	table, _ := schemas[0]["table"].([]Map)
+	if len(table) != 2 || table[0]["name"] != "line" || table[1]["name"] != "name" {
+		t.Errorf("table columns: %v", schemas[0]["table"])
+	}
+}
