@@ -3,6 +3,7 @@ package alfakit
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -21,7 +22,9 @@ import (
 //     icon picker's `set` and `page`; `state` is the form's state as JSON): options of a
 //     searchable select, labels of chosen values, or a page of icons.
 //
-// Both act on the create or edit page the token names and authorise like the page.
+// Both act on the form the token and `component` name (see schemaTarget) and authorise like
+// the page or modal that shows it; options also serve a table's filters form
+// (`{owner}.filters`, see filterOptions).
 
 // refreshRequest is the body of `POST _alfakit/schema/refresh`.
 type refreshRequest struct {
@@ -34,99 +37,206 @@ type refreshRequest struct {
 	HasOld bool `json:"-"`
 }
 
-// schemaPageForm is the scope and form of the page a token names, for the browser's state.
-func (p *Panel) schemaPageForm(r *web.Request, token, component string, sent map[string]any) (Resource, *Scope, *Form, *web.Response) {
+// schemaTarget is the form a schema request names: the scope it is built in (operation,
+// record, user; without the browser's state) and how to build it for a scope.
+type schemaTarget struct {
+	scope *Scope
+	build func(s *Scope) *Form
+}
+
+// schemaTarget finds the form a request's token and `component` name, as PHP's
+// ResolvesSchemas does, after the checks of the page or modal that shows it:
+//
+//   - `form` (or none): the create or edit page's form;
+//   - `action:{owner}.{name}`: an action's modal form (`action:table.edit`,
+//     `action:relationManager:tags.attach`, `action:create`), found as running the action
+//     finds it, with the request's `record`, `records` and `bulk`; hidden, unauthorised or
+//     disabled actions are refused (403);
+//   - `action:field:{schema}::{key}.{name}`: the modal form of an action on the field at
+//     `key` of the schema `{schema}` (itself one of the above), built with the owning form's
+//     state (`ownerState`); a hidden field is not found, a disabled one refused.
+//
+// input is the request's body, or its query string.
+func (p *Panel) schemaTarget(r *web.Request, input map[string]any) (*schemaTarget, *web.Response) {
+	token, _ := input["token"].(string)
+	component, _ := input["component"].(string)
+	if reference, ok := strings.CutPrefix(component, "action:"); ok {
+		return p.schemaActionTarget(r, token, reference, input)
+	}
+	return p.schemaPageTarget(r, token, component)
+}
+
+// schemaPageTarget is the create or edit page's form the token names.
+func (p *Panel) schemaPageTarget(r *web.Request, token, component string) (*schemaTarget, *web.Response) {
 	c, _, fail := p.openContext(r, token)
 	if fail != nil {
-		return nil, nil, nil, fail
+		return nil, fail
 	}
 	if component == "" {
 		component = "form"
 	}
 	if component != "form" {
-		return nil, nil, nil, web.Abortf(http.StatusNotFound, "Schema [%s] not found.", component)
+		return nil, web.Abortf(http.StatusNotFound, "Schema [%s] not found.", component)
 	}
 	req, fail := p.resolve(r, c.Resource)
 	if fail != nil {
-		return nil, nil, nil, fail
+		return nil, fail
 	}
 	scope := req.scope
 	switch c.Page {
 	case "create":
 		scope = scope.WithOperation(OperationCreate)
 		if !Can(req.resource, AbilityCreate, scope) {
-			return nil, nil, nil, web.Abort(http.StatusForbidden)
+			return nil, web.Abort(http.StatusForbidden)
 		}
 	case "edit":
 		record, fail := findRecord(r, req.resource, c.Record)
 		if fail != nil {
-			return nil, nil, nil, fail
+			return nil, fail
 		}
 		scope = scope.WithOperation(OperationEdit).WithRecord(record)
 		if !Can(req.resource, AbilityUpdate, scope) {
-			return nil, nil, nil, web.Abort(http.StatusForbidden)
+			return nil, web.Abort(http.StatusForbidden)
 		}
 	default:
-		return nil, nil, nil, web.Abortf(http.StatusNotFound, "Schema [%s] not found.", component)
+		return nil, web.Abortf(http.StatusNotFound, "Schema [%s] not found.", component)
 	}
-	scope, form := buildForState(req.resource, scope, sent)
-	return req.resource, scope, form, nil
+	return &schemaTarget{scope: scope, build: req.resource.Form}, nil
 }
 
-// schemaActionForm is the modal form of the action `action:{owner}.{name}` names (PHP
-// ResolvesSchemas), resolved as when it runs (the request's record, `records` and `bulk`), for
-// the browser's state: a searchable select in an action's modal searches its options here.
-// Field actions (`action:field:…`) are not served.
-func (p *Panel) schemaActionForm(r *web.Request, component string, sent map[string]any) (*Scope, *Form, *web.Response) {
-	params := paramsFrom(parseQuery(r.URL.RawQuery))
-	params.component, params.action = "page", component
-	if dot := strings.LastIndexByte(component, '.'); dot >= 0 {
-		params.component, params.action = component[:dot], component[dot+1:]
+// schemaActionTarget is the modal form of the action `action:{reference}` names.
+func (p *Panel) schemaActionTarget(r *web.Request, token, reference string, input map[string]any) (*schemaTarget, *web.Response) {
+	owner, name := "page", reference
+	if dot := strings.LastIndexByte(reference, '.'); dot >= 0 {
+		owner, name = reference[:dot], reference[dot+1:]
 	}
-	if strings.HasPrefix(params.component, "field:") || strings.HasPrefix(params.component, "widget:") {
-		return nil, nil, web.Abortf(http.StatusNotFound, "Schema [action:%s] not found.", component)
+	notFound := web.Abortf(http.StatusNotFound, "Schema [action:%s] not found.", reference)
+	if name == "" {
+		return nil, web.Abortf(http.StatusBadRequest, "Missing action name.")
 	}
-	c, _, fail := p.openContext(r, params.token)
+	if field, ok := strings.CutPrefix(owner, "field:"); ok {
+		return p.schemaFieldActionTarget(r, token, field, name, input)
+	}
+	if strings.HasPrefix(owner, "widget:") {
+		return nil, notFound
+	}
+	c, _, fail := p.openContext(r, token)
 	if fail != nil {
-		return nil, nil, fail
+		return nil, fail
 	}
 	if p.users.current(r) == nil {
-		return nil, nil, web.Abort(http.StatusUnauthorized)
+		return nil, web.Abort(http.StatusUnauthorized)
 	}
+	params := paramsFrom(input)
+	params.component, params.action = owner, name
 	found, fail := p.locate(r, c, params)
 	if fail != nil {
-		return nil, nil, fail
+		return nil, fail
 	}
 	action := found.chain[len(found.chain)-1]
 	context := action.contextFor(found.context.WithArguments(action.arguments))
-	// As when it runs: hidden, unauthorised or disabled actions expose neither their form
-	// nor its options.
 	if !action.IsVisible(context) || !action.IsAuthorized(context) || action.IsDisabled(context) || !ancestorsAllow(found.chain, context) {
+		return nil, web.Abort(http.StatusForbidden)
+	}
+	return actionFormTarget(action, context, notFound)
+}
+
+// schemaFieldActionTarget is the modal form of the action `name` on the field `{schema}::{key}`.
+func (p *Panel) schemaFieldActionTarget(r *web.Request, token, reference, name string, input map[string]any) (*schemaTarget, *web.Response) {
+	chain, context, fail := p.fieldAction(r, token, reference, name, input)
+	if fail != nil {
+		return nil, fail
+	}
+	action := chain[len(chain)-1]
+	if !action.IsVisible(context) || !action.IsAuthorized(context) || action.IsDisabled(context) || !ancestorsAllow(chain, context) {
+		return nil, web.Abort(http.StatusForbidden)
+	}
+	return actionFormTarget(action, context, web.Abortf(http.StatusNotFound, "Schema [action:field:%s.%s] not found.", reference, name))
+}
+
+// fieldAction finds the action `name` (a path, for actions nested in its modal) on the field
+// `{schema}::{key}` (PHP resolveFieldAction): the schema is a page form or an action's
+// modal form (resolved with the request's record and selection), built with the owning
+// form's state (`ownerState`); a hidden field is not found, a disabled one refused.
+func (p *Panel) fieldAction(r *web.Request, token, reference, name string, input map[string]any) ([]*Action, *ActionContext, *web.Response) {
+	if name == "" {
+		return nil, nil, web.Abortf(http.StatusBadRequest, "Missing action name.")
+	}
+	at := strings.LastIndex(reference, "::")
+	if at <= 0 || at+2 >= len(reference) || strings.HasPrefix(reference, "field:") {
+		return nil, nil, web.Abortf(http.StatusBadRequest, "Malformed field reference.")
+	}
+	schemaName, key := reference[:at], reference[at+2:]
+	owner, fail := p.schemaTarget(r, Map{"token": token, "component": schemaName, "record": input["record"], "records": input["records"], "bulk": input["bulk"], "arguments": input["arguments"]})
+	if fail != nil {
+		return nil, nil, fail
+	}
+	scope, form := owner.forState(stateInput(input["ownerState"]))
+	var field Field
+	for _, candidate := range form.Fields(scope) {
+		if candidate.StatePath() == key {
+			field = candidate
+			break
+		}
+	}
+	if field == nil {
+		return nil, nil, web.Abortf(http.StatusNotFound, "Field not found.")
+	}
+	var chain []*Action
+	if actioned, ok := field.(fieldActioned); ok {
+		chain = FindAction(actioned.fieldActions(), name)
+	}
+	if chain == nil {
+		return nil, nil, web.Abortf(http.StatusNotFound, "Action [%s] not found on the field.", name)
+	}
+	// A disabled field's actions are shown disabled and never run.
+	if isDisabled(field, scope) {
 		return nil, nil, web.Abort(http.StatusForbidden)
 	}
-	form := action.resolveForm(context)
-	if form == nil {
-		return nil, nil, web.Abortf(http.StatusNotFound, "Schema [action:%s] not found.", component)
+	action := chain[len(chain)-1]
+	return chain, action.contextFor(NewActionContext(scope).WithRecord(scope.Record).WithArguments(action.arguments)), nil
+}
+
+// actionFormTarget is an action's modal form, built for a scope's state.
+func actionFormTarget(action *Action, context *ActionContext, notFound *web.Response) (*schemaTarget, *web.Response) {
+	if action.resolveForm(context) == nil {
+		return nil, notFound
 	}
 	scope := context.Scope
 	if context.Record != nil {
 		scope = scope.WithRecord(context.Record)
 	}
-	if sent == nil {
-		sent = map[string]any{}
-	}
-	return scope.WithState(sent), form, nil
+	return &schemaTarget{scope: scope, build: func(s *Scope) *Form {
+		copied := *context
+		copied.Scope = s
+		if form := action.resolveForm(&copied); form != nil {
+			return form
+		}
+		return NewForm()
+	}}, nil
 }
 
-// buildForState builds the form for the sent state: read-only and disabled fields (and
-// fields the browser does not have yet) keep the server's value.
-func buildForState(resource Resource, s *Scope, sent map[string]any) (*Scope, *Form) {
+// stateInput is form state sent with a request: an object in a JSON body, or JSON in a
+// query string (which would drop nulls and empty arrays).
+func stateInput(value any) map[string]any {
+	if text, ok := value.(string); ok {
+		var decoded map[string]any
+		_ = json.Unmarshal([]byte(text), &decoded)
+		return decoded
+	}
+	state, _ := value.(map[string]any)
+	return state
+}
+
+// forState builds the form for the sent state: read-only and disabled fields (and fields the
+// browser does not have yet) keep the server's value.
+func (t *schemaTarget) forState(sent map[string]any) (*Scope, *Form) {
 	if sent == nil {
 		sent = map[string]any{}
 	}
-	draft := s.WithState(sent)
-	s = s.WithState(resource.Form(draft).ClientState(sent, draft))
-	return s, resource.Form(s)
+	draft := t.scope.WithState(sent)
+	s := t.scope.WithState(t.build(draft).ClientState(sent, draft))
+	return s, t.build(s)
 }
 
 // refresh is `POST _alfakit/schema/refresh`.
@@ -140,10 +250,18 @@ func (p *Panel) refresh(r *web.Request) *web.Response {
 		return web.Abort(http.StatusBadRequest)
 	}
 	_, body.HasOld = raw["old"]
-	resource, scope, form, fail := p.schemaPageForm(r, body.Token, body.Component, body.State)
+	input := map[string]any{}
+	for key, value := range raw {
+		var decoded any
+		if json.Unmarshal(value, &decoded) == nil {
+			input[key] = decoded
+		}
+	}
+	target, fail := p.schemaTarget(r, input)
 	if fail != nil {
 		return fail
 	}
+	scope, form := target.forState(body.State)
 	if body.Path != "" {
 		field := form.FieldAt(body.Path, scope)
 		if field != nil && !isDisabled(field, scope) && !isReadOnly(field, scope) {
@@ -159,7 +277,7 @@ func (p *Panel) refresh(r *web.Request) *web.Response {
 				updated.afterStateUpdated(newStateUpdate(state, scope, body.Path, old))
 			}
 			// Conditions may depend on what the callbacks set: build the form again.
-			scope, form = buildForState(resource, scope, state)
+			scope, form = target.forState(state)
 		}
 	}
 	if err := scope.Err(); err != nil {
@@ -177,19 +295,17 @@ func (p *Panel) schemaOptions(r *web.Request) *web.Response {
 	if text := query.Get("state"); text != "" {
 		_ = json.Unmarshal([]byte(text), &sent)
 	}
-	var (
-		scope *Scope
-		form  *Form
-		fail  *web.Response
-	)
-	if owner, ok := strings.CutPrefix(query.Get("component"), "action:"); ok {
-		scope, form, fail = p.schemaActionForm(r, owner, sent)
-	} else {
-		_, scope, form, fail = p.schemaPageForm(r, query.Get("token"), query.Get("component"), sent)
+	component := query.Get("component")
+	if owner, ok := strings.CutSuffix(component, ".filters"); ok {
+		return p.filterOptions(r, query.Get("token"), owner, query)
 	}
+	input := parseQuery(r.URL.RawQuery)
+	input["component"] = component
+	target, fail := p.schemaTarget(r, input)
 	if fail != nil {
 		return fail
 	}
+	scope, form := target.forState(sent)
 	path := query.Get("path")
 	field := form.FieldAt(path, scope)
 	fieldScope := scope
@@ -248,4 +364,97 @@ func (p *Panel) schemaOptions(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return web.JSON(Map{"options": options})
+}
+
+// filterOptions answers `schema/options` for a table's filters form (`table.filters`,
+// `relationManager:{name}.filters`; PHP resolves the table's getFiltersSchema()): the
+// options of a searchable select filter at `path` (`{filter}.value` or `{filter}.values`)
+// that match `search`, or the labels of `values`. The filter must be visible.
+func (p *Panel) filterOptions(r *web.Request, token, owner string, query url.Values) *web.Response {
+	table, source, scope, fail := p.filterTable(r, token, owner)
+	if fail != nil {
+		return fail
+	}
+	name, field, _ := strings.Cut(query.Get("path"), ".")
+	var filter *SelectFilter
+	for _, candidate := range table.visibleFilters(scope) {
+		if candidate.filterShared().name == name {
+			filter, _ = candidate.(*SelectFilter)
+		}
+	}
+	if filter == nil || field != filter.field() {
+		return web.Abortf(http.StatusNotFound, "Select field not found.")
+	}
+	c, err := table.context(r, scope, source)
+	if err != nil {
+		return web.Fail(err)
+	}
+	options := filter.allOptions(c)
+
+	var keys []string
+	asked := query.Has("values")
+	keys = append(keys, query["values"]...)
+	type indexed struct {
+		index int
+		value string
+	}
+	var numbered []indexed
+	for key, sent := range query {
+		if match := valuesKey.FindStringSubmatch(key); match != nil {
+			asked = true
+			index, _ := strconv.Atoi(match[1])
+			for _, value := range sent {
+				numbered = append(numbered, indexed{index, value})
+			}
+		}
+	}
+	if asked {
+		sort.SliceStable(numbered, func(i, j int) bool { return numbered[i].index < numbered[j].index })
+		for _, value := range numbered {
+			keys = append(keys, value.value)
+		}
+		labels := Map{}
+		for _, key := range keys {
+			for _, option := range options {
+				if phpString(option.Value) == key {
+					labels[key] = option.Label
+				}
+			}
+		}
+		return web.JSON(Map{"labels": labels})
+	}
+
+	search := strings.ToLower(strings.TrimSpace(query.Get("search")))
+	found := []Map{}
+	for _, option := range options {
+		if search == "" || strings.Contains(strings.ToLower(option.Label), search) {
+			found = append(found, Map{"value": phpString(option.Value), "label": option.Label})
+		}
+	}
+	return web.JSON(Map{"options": found})
+}
+
+// filterTable is the table whose filters form `owner.filters` names: a resource's list
+// (`table`) or a relation manager on the parent's edit page (`relationManager:{name}`), with
+// the page's checks.
+func (p *Panel) filterTable(r *web.Request, token, owner string) (*Table, DataSource, *Scope, *web.Response) {
+	if owner == "table" {
+		req, table, fail := p.resolveTable(r, tableRequest{Token: token, Component: "table"})
+		if fail != nil {
+			return nil, nil, nil, fail
+		}
+		return table, req.resource.Source(), req.scope, nil
+	}
+	if !strings.HasPrefix(owner, relationManagerPrefix) {
+		return nil, nil, nil, web.Abortf(http.StatusNotFound, "Schema [%s.filters] not found.", owner)
+	}
+	c, _, fail := p.openContext(r, token)
+	if fail != nil {
+		return nil, nil, nil, fail
+	}
+	manager, owned, scope, fail := p.managerOf(r, c, owner)
+	if fail != nil {
+		return nil, nil, nil, fail
+	}
+	return manager.buildTable(scope).ActionOwner(owned), owned.Source, scope, nil
 }

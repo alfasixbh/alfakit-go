@@ -14,7 +14,7 @@
         "check:fix": "vp check --fix"
     },
     "dependencies": {
-        "@alfakit/react": "^0.2.12",
+        "@alfakit/react": "^0.2.14",
         "@alfakit/svelte": "^0.2.14",
         "@alfakit/vue": "^0.2.14",
         "@inertiajs/react": "^3.8.0",

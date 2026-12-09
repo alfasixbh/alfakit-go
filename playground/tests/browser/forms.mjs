@@ -214,6 +214,23 @@ await check('edit and save', async () => {
   await expectValue('summary', 'Changed summary.')
 })
 
+await check('field action modal: live field and searchable select', async () => {
+  await page.goto(`${base}/admin/posts/create`)
+  await page.getByRole('button', { name: 'Suggest' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('Suggest a title').waitFor({ timeout: 5000 })
+  const refreshed = page.waitForResponse((response) => response.url().includes('/_alfakit/schema/refresh'))
+  await dialog.getByLabel('Angle').fill('generics')
+  await dialog.getByLabel('Angle').blur()
+  const response = await refreshed
+  if (response.status() !== 200) throw new Error(`refresh: ${response.status()}`)
+  await page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"] input')].some((input) => input.value === 'Why generics'), null, { timeout: 5000 })
+  await dialog.getByRole('combobox').first().click()
+  await page.getByRole('option', { name: 'Laravel', exact: true }).click({ timeout: 5000 })
+  await dialog.getByRole('button', { name: 'Submit', exact: true }).click()
+  await toast('Suggested a title about laravel')
+})
+
 await check('no browser errors', async () => {
   if (errors.length) throw new Error(errors.join(' | '))
 })

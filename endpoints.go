@@ -49,6 +49,8 @@ type actionParams struct {
 	// tableQuery is the table state "select all" sees: the page's (`tableQuery`), then the
 	// request's own keys.
 	tableQuery string
+	// input is the whole request (a field action's `ownerState`).
+	input map[string]any
 }
 
 // inputTruthy is Laravel's `$request->boolean()`: 1, "1", true, "true", "on", "yes".
@@ -91,6 +93,7 @@ func paramsFrom(input map[string]any) actionParams {
 		arguments:  inputObject(input["arguments"]),
 		record:     inputScalar(input["record"]),
 		allRecords: inputTruthy(input["allRecords"]),
+		input:      input,
 	}
 	params.token, _ = input["token"].(string)
 	params.component, _ = input["component"].(string)
@@ -200,6 +203,14 @@ func unresolved(action, component string) *web.Response {
 func (p *Panel) locate(r *web.Request, c PageContext, params actionParams) (*located, *web.Response) {
 	if params.action == "" {
 		return nil, web.Abortf(http.StatusBadRequest, "Missing action name.")
+	}
+	if reference, ok := strings.CutPrefix(params.component, "field:"); ok {
+		// An action on a field (prefix, suffix or hint): found in the field's form.
+		chain, context, fail := p.fieldAction(r, params.token, reference, params.action, params.input)
+		if fail != nil {
+			return nil, fail
+		}
+		return &located{chain: chain, context: context}, nil
 	}
 	switch {
 	case strings.HasPrefix(c.Page, customPagePrefix):

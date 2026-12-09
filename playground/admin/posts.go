@@ -29,7 +29,7 @@ func (Posts) Source() alfakit.DataSource             { return posts }
 func (Posts) Form(s *alfakit.Scope) *alfakit.Form {
 	return alfakit.NewForm(
 		alfakit.NewSection("Content",
-			alfakit.NewTextInput("title").Required().MaxLength(120),
+			alfakit.NewTextInput("title").Required().MaxLength(120).HintAction(suggestTitle()),
 			alfakit.NewSelect("status").Required().Options(
 				alfakit.Option{Value: "draft", Label: "Draft"},
 				alfakit.Option{Value: "review", Label: "Review"},
@@ -254,4 +254,26 @@ func (Posts) FooterWidgets() []alfakit.Widget {
 
 func (ReadOnlyPosts) Can(ability alfakit.Ability, _ *alfakit.Scope) bool {
 	return ability == alfakit.AbilityViewAny || ability == alfakit.AbilityView
+}
+
+// suggestTitle is a hint action on the post's title: its modal has a searchable topic (options
+// searched through `schema/options`) and a live angle whose afterStateUpdated fills the
+// preview (`schema/refresh`), both for the form `action:field:form::title.suggestTitle`.
+func suggestTitle() *alfakit.Action {
+	return alfakit.NewAction("suggestTitle").Label("Suggest").Icon("sparkles").Color("gray").
+		ModalHeading("Suggest a title").
+		Form(
+			alfakit.NewSelect("topic").Options(
+				alfakit.Option{Value: "go", Label: "Go"},
+				alfakit.Option{Value: "laravel", Label: "Laravel"},
+				alfakit.Option{Value: "rust", Label: "Rust"},
+			).Searchable().Required(),
+			alfakit.NewTextInput("angle").Live().
+				AfterStateUpdated(func(u *alfakit.StateUpdate) { u.Set("preview", "Why "+u.Text()) }),
+			alfakit.NewTextInput("preview"),
+		).
+		Action(func(call *alfakit.ActionCall) (alfakit.ActionResult, error) {
+			call.Notify(alfakit.NewNotification().Success().Title("Suggested a title about " + fmt.Sprint(call.Data["topic"])))
+			return alfakit.ActionResult{}, nil
+		})
 }

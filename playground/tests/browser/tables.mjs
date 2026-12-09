@@ -105,6 +105,22 @@ await check('ternary filter from the filters form', async () => {
   expect(sorted(titles) === 'Article 12,Article 4,Article 8', titles.join(','))
 })
 
+await check('searchable relationship filter searches on the server', async () => {
+  await visit('?perPage=25&sort=title&direction=asc')
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await page.getByRole('combobox', { name: 'Author' }).click()
+  const searched = page.waitForResponse((response) => response.url().includes('/_alfakit/schema/options') && response.url().includes('search=bob'))
+  await page.keyboard.type('bob')
+  const response = await searched
+  if (response.status() !== 200) throw new Error(`options: ${response.status()}`)
+  await page.getByRole('option', { name: 'Bob Writer', exact: true }).click({ timeout: 5000 })
+  await page.waitForURL(/filters%5Bauthor%5D%5Bvalue%5D=|filters\[author\]\[value\]=/)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  const authors = await column('Author')
+  expect(authors.length === 5 && authors.every((author) => author === 'Bob Writer'), authors.join(','))
+})
+
 await check('group by status', async () => {
   await visit('?perPage=25')
   await page.locator('label', { hasText: 'Group by' }).locator('select').selectOption('status')

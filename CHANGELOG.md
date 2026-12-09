@@ -28,8 +28,18 @@ release (v0.2, v0.3) may change the API.
   (`action:{owner}.{name}`, as PHP's `ResolvesSchemas`), so a searchable select in an action's
   modal, such as Attach's record select, searches and labels its options instead of answering
   404. The renderers search as soon as the select opens; Vue and Svelte did so within the
-  playground's walkthroughs. Field actions (`action:field:…`) and `schema/refresh` for action
-  forms are not served yet.
+  playground's walkthroughs.
+- Live fields in action modals: `_alfakit/schema/refresh` serves the modal form of an action
+  (`action:{owner}.{name}`) as well as the create and edit page forms, so `Live()` fields and
+  `AfterStateUpdated` work inside a modal.
+- Field actions (prefix, suffix and hint actions) run: the action endpoints find them from
+  `field:{schema}::{key}` with the owning form's state (`ownerState`), and the schema endpoints
+  serve their modal forms (`action:field:{schema}::{key}.{name}`), as PHP's `ResolvesSchemas`
+  does: a hidden field or action is not found, a disabled field, or a hidden, unauthorised or
+  disabled action, is refused.
+- The options endpoint serves a table's filters form (`table.filters`,
+  `relationManager:{name}.filters`): a `Searchable()` select filter searches and labels its
+  options instead of answering 404. Table widgets' filters are not served yet.
 
 ## [0.1.1] - 2026-12-09
 
