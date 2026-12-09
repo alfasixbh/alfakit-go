@@ -275,8 +275,7 @@ cases you skip with the reason.
   other schemes (PHP `dropDisallowedLinks`).
 - An action form's fields that the browser did not send take the action's own record's values
   (none for a create action), not the page record a relation manager's scope carries.
-- Forms fixtures skipped (`fields_fixtures_test.go` `fieldSkips`, `forms_fixtures_test.go`
-  `skippedFormCases`): MorphToSelect (polymorphic sources), BelongsToMany and HasMany fields
+- Forms fixtures skipped (`fields_fixtures_test.go` `fieldSkips`): MorphToSelect (polymorphic sources), BelongsToMany and HasMany fields
   (CheckboxList/Select/Repeater `relationship()`), Select create/edit option modals, customised
   repeater/builder/key-value item actions, `deferLoading()`, RichEditor custom blocks, mentions
   and plugins, stored FileUpload files (covered by the playground), ModalTableSelect labels

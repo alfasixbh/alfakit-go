@@ -28,20 +28,10 @@ var formSiblings = map[string][]Component{
 	"options_closure_dependent_on_get": {NewTextInput("kind")},
 }
 
-// Cases of the PHP fixtures not ported yet, and why (kept visible for the area agents).
-// Layout components (Section, Grid, …) are in layout_fixtures_test.go.
-var skippedFormCases = map[string][]string{
-	"TextInput.json": {"all_options: prefix/suffix, mask, datalist, copyable, autocapitalize not ported",
-		"masked_numeric, copyable_without_message, autocomplete_false: not ported",
-		"translatable, translatable_with_record_state: translations not ported",
-		"closures: prefix not ported", "trim_and_strip_characters: stripCharacters not ported"},
-	"Select.json":   {"grouped_options, all_options, relationship_*, multiple_searchable_labels, get_search_results_using, create_and_edit_option_forms, languages, currencies, options_limit_and_html_sibling, enum_options: not ported"},
-	"Toggle.json":   {"all_options: declined() not ported"},
-	"Textarea.json": {"all_options: disableGrammarly (extraInputAttributes) not ported", "translatable: not ported"},
-	"_Field.json": {"state_path_override: statePath() not ported", "all_field_options: hintIcon, hintColor, inlineLabel, extra attributes not ported",
-		"after_state_updated_makes_live, validation_rules_only_server_side, required_not_marked, content_slots, field_actions, closures_against_record_and_state: not ported"},
-}
-
+// formCases are a first pass over a few fixture files, kept as a quick check of the
+// scope (operation, record, state) a case renders with. Every case of these files is built
+// and compared in fields_fixtures_test.go; the ones that are not ported are listed, with
+// why, in its fieldSkips. Layout components (Section, Grid, …) are in layout_fixtures_test.go.
 var formCases = map[string][]formCase{
 	"TextInput.json": {
 		{"bare", func(*Scope) Component { return NewTextInput("title") }},
