@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: '1.27'
+
+jobs:
+  go:
+    name: gofmt, vet, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            go.sum
+            playground/go.sum
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l . | grep -v '^playground/node_modules/' || true)"
+          if [ -n "$unformatted" ]; then echo "Not gofmt-formatted:"; echo "$unformatted"; exit 1; fi
+
+      - name: go mod tidy
+        run: |
+          go mod tidy -diff
+          (cd playground && go mod tidy -diff)
+
+      - name: Vet (module)
+        run: go vet ./...
+
+      # The generators' compile test builds a generated app with the Go toolchain.
+      - name: Tests (module)
+        run: go test -count=1 ./...
+
+      - name: Vet (playground)
+        working-directory: playground
+        run: go vet ./...
+
+      - name: Tests (playground)
+        working-directory: playground
+        run: go test -count=1 ./...
+
+  browser:
+    name: Browser tests (playground)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PORT: 8310
+      PLAYWRIGHT_FROM: ${{ github.workspace }}/.playwright
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            go.sum
+            playground/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: playground/package-lock.json
+
+      - name: Prepare the playground
+        working-directory: playground
+        run: |
+          go build -o app .
+          cp .env.example .env
+          sed -i "s#^APP_URL=.*#APP_URL=http://127.0.0.1:${PORT}#" .env
+          ./app key:generate
+          npm ci
+          npm run build
+
+      # The scripts launch Chrome (the runner's) through Playwright from PLAYWRIGHT_FROM.
+      - name: Install Playwright
+        run: |
+          mkdir -p "$PLAYWRIGHT_FROM"
+          cd "$PLAYWRIGHT_FROM"
+          npm init -y > /dev/null
+          npm install @playwright/test@1
+
+      - name: Run each script on a fresh database
+        working-directory: playground
+        run: |
+          ./app migrate:fresh --seed > /dev/null
+          ./app serve --host 127.0.0.1 --port ${PORT} > ../serve.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:${PORT}/up && break; sleep 1; done
+          status=0
+          for script in tests/browser/*.mjs; do
+            ./app migrate:fresh --seed > /dev/null
+            echo "::group::${script}"
+            node "$script" http://127.0.0.1:${PORT} || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - name: Server log
+        if: failure()
+        run: tail -200 serve.log
