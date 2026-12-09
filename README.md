@@ -1,6 +1,6 @@
 # AlfaKit for Laravel Go
 
-Admin panels for [Laravel Go](https://laravel.com), drawn by AlfaKit's React renderer.
+Admin panels for [Laravel Go](https://laravel.com), drawn by AlfaKit's React, Vue or Svelte renderer.
 
 [![CI](https://github.com/alfasixbh/alfakit-go/actions/workflows/ci.yml/badge.svg)](https://github.com/alfasixbh/alfakit-go/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/alfasixbh/alfakit-go.svg)](https://pkg.go.dev/github.com/alfasixbh/alfakit-go)
@@ -21,8 +21,8 @@ shadcn components through Inertia.
 
 This module is the same server side for Laravel Go. You describe the panel in Go; the module
 sends the same JSON as the PHP package, checked against golden fixtures exported from it, so the
-unchanged `@alfakit/react` draws it. Validation, authorisation and queries stay in Go on the
-server. The PHP package is the reference: types keep its class names, constructors are
+unchanged `@alfakit/react`, `@alfakit/vue` or `@alfakit/svelte` draws it. Validation,
+authorisation and queries stay in Go on the server. The PHP package is the reference: types keep its class names, constructors are
 `New<Class>` and builder methods keep its names in Go case (`MaxLength`, `Searchable`,
 `RecordActions`), so the PHP docs map one to one.
 
@@ -55,11 +55,11 @@ return laravel.Options{
 Then run the installer:
 
 ```bash
-laravel alfakit:install      # --panel=<id> --path=<path> --brand=<name> --force --no-npm
+laravel alfakit:install      # --renderer=react|vue|svelte --panel=<id> --path=<path> --brand=<name> --force --no-npm
 ```
 
-It adds `@alfakit/react` and the stylesheet to the Vite build, writes the panel's entry
-(`resources/js/alfakit/app.tsx`), stylesheet (`resources/css/alfakit.css`) and root view
+It adds the renderer (`@alfakit/react` by default) and the stylesheet to the Vite build, writes
+the panel's entry (`resources/js/alfakit/app.tsx`), stylesheet (`resources/css/alfakit.css`) and root view
 (`resources/views/alfakit.html`), and writes the panel package `admin/admin.go`, routed from
 `routes/web.go`:
 
@@ -73,6 +73,26 @@ var Panel = alfakit.NewPanel[models.User]("admin").
 
 Your user type implements `alfakit.HasPanelUser`; the installer writes `models/panel_user.go`
 for the starter's `User`. Running the installer again changes nothing.
+
+### Vue or Svelte
+
+Laravel Go's starter kit is React's (`laravel new --go` has no Vue or Svelte kit), but the
+panels can be drawn by `@alfakit/vue` or `@alfakit/svelte`, beside the application's own React
+pages:
+
+```bash
+laravel alfakit:install --renderer=vue       # or --renderer=svelte
+```
+
+For Vue it adds `@alfakit/vue`, `vue`, `@inertiajs/vue3` and `@vitejs/plugin-vue` (with `vue()`
+in `vite.config.ts`); for Svelte `@alfakit/svelte`, `svelte`, `@inertiajs/svelte` and
+`@sveltejs/vite-plugin-svelte` (with `svelte()`, and a `svelte.config.js` that preprocesses
+TypeScript). The panel's entry is `resources/js/alfakit/app.ts`; the panels use
+`resources/js/pages/Error.vue` (or `.svelte`) as their error page when there is one. Without
+`--renderer` the installer keeps the renderer already installed, else picks it from
+`package.json` (`@inertiajs/vue3`, `@inertiajs/svelte`, else React). Switching an installed
+panel to another renderer needs `--force`; `alfakit:doctor` checks the chosen renderer's
+setup.
 
 ## Quick start
 
@@ -91,7 +111,7 @@ setup and says how to fix what is missing.
 
 | Command | What it writes |
 | --- | --- |
-| `alfakit:install [--panel=admin] [--path=] [--brand=] [--force] [--no-npm]` | The frontend setup and a panel with its sign-in page |
+| `alfakit:install [--renderer=react\|vue\|svelte] [--panel=admin] [--path=] [--brand=] [--force] [--no-npm]` | The frontend setup for a renderer and a panel with its sign-in page |
 | `make:alfakit-panel <id> [--path=] [--brand=] [--force]` | Another panel, with its own sign-in page |
 | `make:alfakit-resource <Name> [--panel=admin] [--table=] [--generate] [--view] [--soft-deletes] [--nested=<Parent>] [--force]` | A resource, registered on the panel; `--generate` reads the table's columns |
 | `make:alfakit-relation-manager <Resource> <relationship> [--table=] [--foreign-key=] [--panel=admin] [--force]` | A relation manager, added to the resource's `Relations()` |
@@ -150,7 +170,7 @@ Register it with `Resource(PostResource{})` on the panel (the generator does thi
 | Authentication: sign-in, registration, email verification, password reset, profile | Ported |
 | Languages and RTL: 13 language packs, switcher, currency and timezone | Ported; Laravel's rule messages and dates are English |
 | Generators | Install, panel, resource, relation manager, page, widget, user, doctor |
-| Renderers | React; Vue and Svelte read the same JSON but are untested with the module |
+| Renderers | React, Vue and Svelte (`--renderer`), each tested with the playground's browser walkthroughs and a fresh application |
 | MFA, tenancy, import and export, plugins, clusters, real-time broadcasting, table tabs and saved views | Not yet |
 
 The full list is on the [feature parity page](https://alfakit.dev/docs/go/parity).
@@ -192,8 +212,10 @@ cd playground && go vet ./... && go test ./...
 
 A change to the JSON the module sends must match the PHP package's: the golden fixtures in
 `testdata/fixtures` are exported from it. The playground's browser walkthroughs
-(`playground/tests/browser/*.mjs`) and `scripts/fresh-app.sh`, which installs the module into a
-fresh `laravel new --go` application and walks the panel in Chrome, need Playwright.
+(`playground/tests/browser/*.mjs`, run for one renderer with `scripts/browser.sh
+react|vue|svelte [port]`) and `scripts/fresh-app.sh [dir] [port] [renderer]`, which installs the
+module into a fresh `laravel new --go` application and walks the panel in Chrome, need
+Playwright.
 
 ## Security
 

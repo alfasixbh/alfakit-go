@@ -2,7 +2,8 @@
 
 AlfaKit's server side (PHP, `~/Herd/alfakit/packages/alfakit`, read its `CLAUDE.md`) is being
 ported to this module, `github.com/alfasixbh/alfakit-go`. The browser side is shared:
-`@alfakit/react` (and Vue, Svelte) from npm render whatever JSON the server sends. **The PHP
+`@alfakit/react`, `@alfakit/vue` and `@alfakit/svelte` from npm render whatever JSON the server
+sends, and all three are tested with the module (the playground and a fresh app run for each). **The PHP
 package is the reference**: same JSON keys, same endpoints, same behaviour. The schema
 contract's TypeScript types are in `~/Herd/alfakit/packages/core/src/schema`. A Rust port with
 the same design lives in `~/Herd/alfakit-rust` (read its `PORTING.md`); this one mirrors it in
@@ -88,14 +89,34 @@ idiomatic Go.
   password reset, profile, languages, custom page and second panel (run it from
   `playground/`: it runs `./app queue:work --stop-when-empty` to send the emails). Run each
   browser script on a freshly seeded database.
+- Renderers in the playground: one `npm run build` builds three entries,
+  `resources/js/app.tsx` (React), `resources/js/vue/app.ts` and `resources/js/svelte/app.ts`
+  (each with its own `Error` and `Welcome` pages and stylesheet), and the `ALFAKIT_RENDERER`
+  environment variable (react, vue or svelte; a real environment variable, read before `.env`)
+  picks the root view that loads one: `app.html`, `app-vue.html` or `app-svelte.html`
+  (`resources.RootView`, used by the Inertia middleware and every panel).
+  `scripts/browser.sh <renderer> [port] [script…]` builds, seeds, serves and runs the scripts
+  for one renderer, and CI runs it for each. The scripts stay renderer-neutral: roles, labels
+  and the `data-sonner-toast` hook, never one renderer's DOM.
 
 - `package.go` and `internal/generators/`: the Artisan-style commands an application gets
   from `alfakit.Package()` (`alfakit:install`, `make:alfakit-panel`, `make:alfakit-resource`,
   `-page`, `-widget`, `-relation-manager`, `-user`, `alfakit:doctor`). Stubs are embedded
   `*.stub` templates (`[[ ]]` delimiters); Go sources are edited through `go/ast` and
   `go/format`, never by text, and every edit is idempotent. `generators_test.go` builds each
-  command against `testdata/app` and compiles the result; `scripts/fresh-app.sh` proves the
-  whole flow on a fresh `laravel new --go` app (with `scripts/generated-app.mjs`).
+  command against `testdata/app` and compiles the result, for each renderer;
+  `scripts/fresh-app.sh [dir] [port] [react|vue|svelte]` proves the whole flow on a fresh
+  `laravel new --go` app (with `scripts/generated-app.mjs`).
+- Renderers (`internal/generators/renderer.go`): `alfakit:install --renderer=react|vue|svelte`.
+  Laravel Go has only a React starter kit (`laravel new --go --vue` is refused), so Vue and
+  Svelte panels sit beside the application's React pages: the installer adds the framework,
+  its Inertia adapter and Vite plugin (inserted into the starter's `lazyPlugins(() => [`), the
+  entry `resources/js/alfakit/app.ts`, and for Svelte `svelte.config.js` with `vitePreprocess`
+  (`@alfakit/svelte` ships TypeScript `.svelte` files). Without the flag the renderer is the
+  installed one (the root view's entry), else `@alfakit/*` or the Inertia adapter in
+  package.json, Vue and Svelte before React (the starter always has `@inertiajs/react`), else
+  React; switching an installed renderer needs `--force`. `alfakit:doctor` checks the
+  detected renderer's packages, entry, root view, Vite input and plugin.
 
 One package, not one per area: forms, tables and actions refer to each other (a section has
 header actions, a table has row actions, an action has a form), which Go's packages cannot
@@ -110,6 +131,7 @@ cd playground && go vet ./... && go test ./...
 go build -o app . && ./app migrate:fresh --seed && npm run build
 ./app serve --host 127.0.0.1 --port <yours>
 node tests/browser/smoke.mjs http://127.0.0.1:<yours>
+cd .. && scripts/browser.sh vue <yours>        # every script against one renderer
 ```
 
 `gofmt -l .` must print nothing. Laravel Go's source and docs are in

@@ -8,6 +8,20 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+### Added
+
+- Vue and Svelte renderers: `alfakit:install --renderer=react|vue|svelte` sets up
+  `@alfakit/vue` or `@alfakit/svelte` beside the React starter (the framework, its Inertia
+  adapter and Vite plugin, the entry `resources/js/alfakit/app.ts`, the root view and
+  stylesheet, and for Svelte `svelte.config.js`). Without the flag the installer keeps the
+  installed renderer, else reads it from package.json (`@inertiajs/vue3`, `@inertiajs/svelte`),
+  else uses React; switching renderers needs `--force`. `make:alfakit-panel` and the panel stub
+  use the renderer's own `Error` page. `alfakit:doctor` checks the chosen renderer's setup.
+- The playground builds a React, a Vue and a Svelte entry, picked with `ALFAKIT_RENDERER`;
+  `scripts/browser.sh <renderer> [port]` runs every browser walkthrough against one renderer,
+  CI runs them for all three, and `scripts/fresh-app.sh` takes the renderer as a third
+  argument.
+
 ## [0.1.1] - 2026-12-09
 
 The fixes of AlfaKit 0.2.15 that apply to the Go port.

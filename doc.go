@@ -1,6 +1,7 @@
 // Package alfakit is AlfaKit for Laravel Go: admin panels described in Go and rendered by
-// AlfaKit's React frontend (@alfakit/react), unchanged from the PHP package. The module is in
-// beta (v0.x) and targets Laravel Go 0.3.
+// AlfaKit's React, Vue or Svelte frontend (@alfakit/react, @alfakit/vue, @alfakit/svelte),
+// unchanged from the PHP package; all three are tested with the module. The module is in beta
+// (v0.x) and targets Laravel Go 0.3.
 //
 // It is the server half of AlfaKit: panels, resources, forms, tables and actions, sent to
 // the browser in AlfaKit's schema contract, the same JSON the PHP package sends. The PHP
@@ -30,6 +31,7 @@
 // bootstrap/app.go:
 //
 //	laravel alfakit:install                       # the frontend setup and an admin panel
+//	laravel alfakit:install --renderer=vue        # the same, drawn by @alfakit/vue (or svelte)
 //	laravel make:alfakit-resource Post --generate # a resource read from the posts table
 //	laravel make:alfakit-user                     # a user who can sign in
 //	laravel alfakit:doctor                        # checks the setup
