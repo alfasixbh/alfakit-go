@@ -107,8 +107,10 @@ func TestSearchAndSortRunInSQL(t *testing.T) {
 		t.Errorf("search by author: %v", got)
 	}
 	// LIKE wildcards in the search are text.
-	if got := titles(t, client, "/admin/posts?search=%25"); len(got) != 0 {
-		t.Errorf("wildcard search: %v", got)
+	for _, search := range []string{"%25", "_", "%5C", "!", "Post_1", "Post%251"} {
+		if got := titles(t, client, "/admin/posts?search="+search); len(got) != 0 {
+			t.Errorf("wildcard search %s: %v", search, got)
+		}
 	}
 	if got := titles(t, client, "/admin/posts?sort=title&direction=desc&perPage=25"); got[0] != "Post 9" || len(got) != 12 {
 		t.Errorf("sort: %v", got)

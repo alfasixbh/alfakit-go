@@ -3,6 +3,7 @@ package alfakit
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -146,4 +147,47 @@ func mapsEqualJSON(a, b Map) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
+}
+
+// TestSearchesTreatLikeWildcardsAsText checks that `%`, `_`, `\` and the escape character
+// `!` in the table search, a column search and the relationship options search match only
+// themselves (SQLite here; the `escape '!'` clause is the same on Postgres and MySQL).
+func TestSearchesTreatLikeWildcardsAsText(t *testing.T) {
+	f := newTableFixtures(t)
+	table := posts().Columns(NewTextColumn("title").SearchableIndividually(true)).DefaultSort("id", "asc")
+	titles := func(query string) []string {
+		var found []string
+		records, _ := f.render(table, query, fixturePostsSource(), false)["records"].([]Map)
+		for _, record := range records {
+			found = append(found, record["cells"].(Map)["title"].(Map)["state"].(string))
+		}
+		return found
+	}
+	for query, want := range map[string]string{
+		"search=%25":                   "[Epsilon 50%_off]",
+		"search=_":                     "[Epsilon 50%_off]",
+		"search=50%25_":                "[Epsilon 50%_off]",
+		"search=a_p":                   "[]",
+		"search=%5C":                   "[]",
+		"search=!":                     "[]",
+		"columnSearch%5Btitle%5D=%25":  "[Epsilon 50%_off]",
+		"columnSearch%5Btitle%5D=_":    "[Epsilon 50%_off]",
+		"columnSearch%5Btitle%5D=l_ha": "[]",
+		"columnSearch%5Btitle%5D=%5C":  "[]",
+	} {
+		if got := fmt.Sprint(titles(query)); got != want {
+			t.Errorf("%s: %s, want %s", query, got, want)
+		}
+	}
+
+	source := fixturePostsSource()
+	for search, want := range map[string]int{"%": 0, "_": 0, "\\": 0, "!": 0, "Ada": 1} {
+		options, err := source.Options(f.ctx, OptionsQuery{Relation: "author", TitleAttribute: "name", Search: search})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(options) != want {
+			t.Errorf("options for %q: %v, want %d", search, options, want)
+		}
+	}
 }

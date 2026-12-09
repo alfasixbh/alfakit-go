@@ -190,6 +190,12 @@ func TestSchemaOptions(t *testing.T) {
 	if got := string(mustJSON(t, options)); got != `{"options":[{"label":"News","value":"1"},{"label":"Newsletter","value":"2"}]}` {
 		t.Errorf("options: %s", got)
 	}
+	// LIKE wildcards and the escape character in the search are text.
+	for _, search := range []string{"%25", "_", "%5C", "!", "News%25"} {
+		if got := string(mustJSON(t, jsonClient(client).Get(base + "&path=category_id&search=" + search).AssertOK().JSON[map[string]any]())); got != `{"options":[]}` {
+			t.Errorf("options for %s: %s", search, got)
+		}
+	}
 	labels := jsonClient(client).Get(base + "&path=category_id&values%5B0%5D=2").AssertOK().JSON[map[string]any]()
 	if got := string(mustJSON(t, labels)); got != `{"labels":{"2":"Newsletter"}}` {
 		t.Errorf("labels: %s", got)
