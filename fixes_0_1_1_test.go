@@ -191,3 +191,41 @@ func TestSearchesTreatLikeWildcardsAsText(t *testing.T) {
 		}
 	}
 }
+
+// fxNested is fxResource nested under a parent's relationship.
+type fxNested struct {
+	fxResource
+	parent ParentResource
+}
+
+func (r fxNested) Parent() ParentResource { return r.parent }
+
+// TestPanelRefusesCollidingRoutes checks that resources and pages whose routes or slugs
+// collide are refused when the panel is checked (and so when its routes are registered),
+// instead of one silently shadowing the other.
+func TestPanelRefusesCollidingRoutes(t *testing.T) {
+	comments := fxResource{slug: "comments", label: "comment"}
+	nested := func(slug string) fxNested {
+		return fxNested{fxResource{slug: slug, label: slug}, ParentResource{Resource: "posts", Relationship: "comments"}}
+	}
+	for name, c := range map[string]struct {
+		panel *Panel
+		want  string
+	}{
+		"nested and top-level resource share a slug": {fxPanel().Resource(fxPosts(1), comments, nested("comments")), `share the slug "comments"`},
+		"two resources share a slug":                 {fxPanel().Resource(fxPosts(1), fxPosts(2)), `share the slug "posts"`},
+		"nested slug is the parent's edit page":      {fxPanel().Resource(fxPosts(1), nested("edit")), `admin/posts/{record}/edit`},
+		"custom page on a resource's list":           {fxPanel().Resource(fxPosts(1)).Page(fxPage{slug: "posts", title: "Posts"}), `admin/posts`},
+		"custom page on an internal endpoint":        {fxPanel().Page(fxPage{slug: "_alfakit/global-search", title: "x"}), `admin/_alfakit/global-search`},
+		"custom page on the sign-in page":            {fxPanel().Page(fxPage{slug: "login", title: "x"}), `admin/login`},
+		"nested resource under a missing parent":     {fxPanel().Resource(nested("notes")), `parent resource "posts"`},
+	} {
+		err := c.panel.Validate()
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want an error with %s", name, err, c.want)
+		}
+	}
+	if err := fxPanel().Resource(fxPosts(1), nested("comments"), fxCategories()).Page(fxPage{slug: "reports", title: "Reports"}).Validate(); err != nil {
+		t.Errorf("valid panel refused: %v", err)
+	}
+}

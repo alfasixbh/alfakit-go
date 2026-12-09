@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -32,7 +33,55 @@ const intendedKey = "url.intended"
 // Guests reach the authentication pages, the action endpoint (it authorises from the
 // page's context token: guests may only run the authentication pages' actions), the
 // language switch and logout. Everything else sends guests to the panel's sign-in page.
+//
+// Routes panics with [Panel.Validate]'s error when the panel's resources and pages collide
+// (two resources with one slug, a custom page on a resource's URL, a nested resource on its
+// parent's edit page), rather than letting one silently shadow the other.
 func (p *Panel) Routes(route *routing.Router) {
+	if err := p.Validate(); err != nil {
+		panic(err)
+	}
+	p.registerRoutes(route)
+}
+
+// Validate checks that the panel's resources and pages can all be reached: resource slugs
+// are unique (pages, tokens and nested resources find a resource by its slug), a nested
+// resource's parent is a resource of the panel, and no two routes answer the same URL.
+func (p *Panel) Validate() error {
+	fail := func(format string, args ...any) error {
+		return fmt.Errorf("alfakit: panel [%s]: "+format, append([]any{p.id}, args...)...)
+	}
+	owners := map[string]Resource{}
+	for _, resource := range p.resources {
+		slug := resource.Slug()
+		if other, taken := owners[slug]; taken {
+			return fail("resources %s and %s share the slug %q; give one of them another Slug()", describeResource(other), describeResource(resource), slug)
+		}
+		owners[slug] = resource
+	}
+	for _, resource := range p.resources {
+		if nesting, ok := resource.(NestedResource); ok {
+			parent := nesting.Parent().Resource
+			if owner, ok := owners[parent]; !ok || isNested(owner) {
+				return fail("the nested resource %s needs the parent resource %q, which the panel does not have (or which is nested itself)", describeResource(resource), parent)
+			}
+		}
+	}
+	scratch := routing.New()
+	p.registerRoutes(scratch)
+	if _, err := scratch.Handler(); err != nil {
+		return fail("its routes collide (a custom page, a nested resource or a resource on another's URL): %w", err)
+	}
+	return nil
+}
+
+// describeResource names a resource in an error: its type and slug.
+func describeResource(resource Resource) string {
+	return fmt.Sprintf("%T (%s)", resource, resource.Slug())
+}
+
+// registerRoutes registers the panel's routes on route.
+func (p *Panel) registerRoutes(route *routing.Router) {
 	panel := route.Without(inertia.Middleware{}).Middleware(panelInertia{panel: p})
 
 	panel.Group(func(route *routing.Router) {
