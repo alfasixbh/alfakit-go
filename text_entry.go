@@ -411,7 +411,7 @@ func (e *TextEntry) formatState(value any, related map[string]any, s *Scope) any
 		return nil
 	}
 	if e.boolean {
-		return truthyPHP(state)
+		return phpTruthy(state)
 	}
 	if e.since || e.dateKind != "" {
 		state = e.formatDate(state, s)

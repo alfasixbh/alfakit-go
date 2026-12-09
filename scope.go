@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.laravel.com/web"
 )
@@ -52,8 +53,8 @@ type Scope struct {
 	Request *web.Request
 	// Formatting is the locale, currency and timezones values are shown in.
 	Formatting Formatting
-
 	translator Translator
+	ctx        context.Context
 	shared     *scopeShared
 }
 
@@ -77,13 +78,28 @@ func (s *Scope) WithSource(source DataSource) *Scope {
 	return &c
 }
 
-// Context is the request's context, or a background context outside a request.
+// Context is the request's context, the one given with WithContext, or a background
+// context.
 func (s *Scope) Context() context.Context {
 	if s.Request != nil {
 		return s.Request
 	}
+	if s.ctx != nil {
+		return s.ctx
+	}
 	return context.Background()
 }
+
+// WithContext returns a copy of the scope whose queries run on ctx (outside a request).
+func (s *Scope) WithContext(ctx context.Context) *Scope {
+	c := *s
+	c.ctx = ctx
+	return &c
+}
+
+// Now is the current time: Formatting.Now, or the request's (or context's) application
+// clock.
+func (s *Scope) Now() time.Time { return s.Formatting.NowIn(s.Context()) }
 
 // Fail records an error met while building a schema (a failed query); the page answers
 // with it instead of the schema.

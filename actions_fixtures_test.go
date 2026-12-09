@@ -38,7 +38,7 @@ func (s *fxSource) List(_ context.Context, query ListQuery) ([]*Record, error) {
 	for _, record := range s.rows {
 		keep := true
 		for _, c := range query.Constraints {
-			if c.Kind == ConstraintIn {
+			if c.Kind == ConstraintIn || c.Kind == ConstraintKeys {
 				keep = keep && slices.ContainsFunc(c.Values, func(v any) bool { return sameKey(v, record.Key) })
 			}
 		}

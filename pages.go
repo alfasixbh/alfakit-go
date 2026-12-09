@@ -133,8 +133,8 @@ func (p *Panel) list(r *web.Request) *web.Response {
 		return web.Abort(http.StatusForbidden)
 	}
 
-	table := p.tableFor(resource, scope)
-	block, err := table.Load(r, resource.Source(), TableStateFrom(r.URL.Query()), scope)
+	table := p.withColumnOrder(r, resource.Slug(), req.user, p.tableFor(resource, scope))
+	block, err := table.Load(r, resource.Source(), p.tableState(r, resource.Slug(), req.user, table), scope)
 	if err != nil {
 		return web.Fail(err)
 	}

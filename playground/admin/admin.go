@@ -30,7 +30,7 @@ var Panel = alfakit.NewPanel[models.User]("admin").
 	Page(Reports{}).
 	Dashboard(Dashboard()).
 	DatabaseNotifications().
-	Resource(Posts{}, Drafts{}, Comments{})
+	Resource(Posts{}, Drafts{}, Comments{}, Articles{})
 
 // Team is a second panel at /team: the same posts, read-only, with its own theme and
 // sign-in page, to show that panels keep their own routes, tokens and navigation.

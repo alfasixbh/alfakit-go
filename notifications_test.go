@@ -171,22 +171,27 @@ func TestNotificationActionFixtures(t *testing.T) {
 	}
 }
 
-// TestSanitizeHTML: foreign HTML is rebuilt from an allowlist.
+// TestSanitizeHTML: foreign HTML in a database notification goes through Html::sanitize()
+// (SanitizeHTML, the layout area's port of it).
 func TestSanitizeHTML(t *testing.T) {
 	for in, want := range map[string]string{
 		"<script>x</script><b>ok</b>":              "<b>ok</b>",
-		"<svg/onload=alert(1)>hi":                  "hi",
-		"<img src=x onerror=alert(1)>":             "",
+		"<svg/onload=alert(1)>hi":                  "",
+		"<img src=x onerror=alert(1)>":             `<img src="x" />`,
 		"<b/onclick=alert(1)>x</b>":                "<b>x</b>",
-		`<a href="javascript:alert(1)">x</a>`:      "<a>x</a>",
-		`<a href='/posts?a=1&b=2' onclick=x>x</a>`: `<a href="/posts?a=1&amp;b=2">x</a>`,
-		`<a href="java&#115;cript:alert(1)">x</a>`: "<a>x</a>",
+		`<a href="javascript:alert(1)">x</a>`:      `<a rel="noopener noreferrer nofollow">x</a>`,
+		`<a href='/posts?a=1&b=2' onclick=x>x</a>`: `<a href="/posts?a&#61;1&amp;b&#61;2" rel="noopener noreferrer nofollow">x</a>`,
+		`<a href="java&#115;cript:alert(1)">x</a>`: `<a rel="noopener noreferrer nofollow">x</a>`,
 		"İİİ<script>alert(1)</script>ok":           "İİİok",
 		"<SCRIPT>x</SCRIPT>ß":                      "ß",
 	} {
-		if got := sanitizeHTML(in); got != want {
-			t.Errorf("sanitizeHTML(%q) = %q, want %q", in, got, want)
+		if got := SanitizeHTML(in); got != want {
+			t.Errorf("SanitizeHTML(%q) = %q, want %q", in, got, want)
 		}
+	}
+	n := NotificationFromArray(map[string]any{"title": "x", "body": "<script>x</script><b>ok</b>"})
+	if n.body != "<b>ok</b>" {
+		t.Errorf("stored body: %q", n.body)
 	}
 }
 

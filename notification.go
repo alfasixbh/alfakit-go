@@ -3,7 +3,6 @@ package alfakit
 import (
 	"maps"
 	"strconv"
-	"strings"
 	"sync"
 
 	"go.laravel.com/inertia"
@@ -196,7 +195,7 @@ func NotificationFromArray(data map[string]any) *Notification {
 		if data["format"] == "alfakit" {
 			n.body = body
 		} else {
-			n.body = sanitizeHTML(body)
+			n.body = SanitizeHTML(body)
 		}
 	}
 	n.status = text("status")
@@ -230,123 +229,6 @@ func NotificationFromArray(data map[string]any) *Notification {
 		}
 	}
 	return n
-}
-
-// allowedTags are kept (without attributes, except a safe `href`) in HTML another package
-// stored; removedElements go with their content.
-var (
-	allowedTags     = []string{"a", "b", "br", "code", "em", "i", "li", "ol", "p", "pre", "s", "small", "span", "strong", "u", "ul"}
-	removedElements = []string{"script", "style", "iframe", "object", "embed", "template", "textarea", "title", "noscript"}
-)
-
-// sanitizeHTML makes HTML another package stored safe to show: elements that run or hide
-// content are removed with their content, other tags are rebuilt from an allowlist without
-// attributes (links keep a safe `href`), and anything else is dropped.
-func sanitizeHTML(text string) string {
-	for _, tag := range removedElements {
-		for {
-			// ASCII lowercasing keeps byte offsets the same.
-			lower := asciiLower(text)
-			start := strings.Index(lower, "<"+tag)
-			if start < 0 {
-				break
-			}
-			end := len(text)
-			if offset := strings.Index(lower[start:], "</"+tag); offset >= 0 {
-				if close := strings.IndexByte(lower[start+offset:], '>'); close >= 0 {
-					end = start + offset + close + 1
-				}
-			}
-			text = text[:start] + text[end:]
-		}
-	}
-	var out strings.Builder
-	for {
-		start := strings.IndexByte(text, '<')
-		if start < 0 {
-			out.WriteString(text)
-			return out.String()
-		}
-		out.WriteString(text[:start])
-		end := strings.IndexByte(text[start+1:], '>')
-		if end < 0 {
-			out.WriteString(EscapeHTML(text[start:]))
-			return out.String()
-		}
-		out.WriteString(cleanTag(text[start+1 : start+1+end]))
-		text = text[start+1+end+1:]
-	}
-}
-
-func asciiLower(text string) string {
-	b := []byte(text)
-	for i, c := range b {
-		if c >= 'A' && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
-}
-
-// cleanTag rebuilds a tag from the allowlist: `<b>`, `</b>`, `<a href="…">`, or nothing.
-func cleanTag(inner string) string {
-	closing := strings.HasPrefix(inner, "/")
-	body := strings.TrimLeft(inner, "/")
-	name := body
-	for i, r := range body {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
-			name = body[:i]
-			break
-		}
-	}
-	name = asciiLower(name)
-	allowed := false
-	for _, tag := range allowedTags {
-		if tag == name {
-			allowed = true
-		}
-	}
-	if !allowed || name == "" {
-		return ""
-	}
-	if closing {
-		return "</" + name + ">"
-	}
-	if name == "a" {
-		if href := safeURL(tagAttribute(body[len(name):], "href")); href != "" {
-			return `<a href="` + EscapeHTML(href) + `">`
-		}
-	}
-	return "<" + name + ">"
-}
-
-// tagAttribute is an attribute's value in a tag's attributes (`href="/x"`, `href='/x'`,
-// `href=/x`), or "".
-func tagAttribute(attributes, name string) string {
-	lower := asciiLower(attributes)
-	search := 0
-	for {
-		found := strings.Index(lower[search:], name)
-		if found < 0 {
-			return ""
-		}
-		start := search + found
-		before := byte(' ')
-		if start > 0 {
-			before = lower[start-1]
-		}
-		after := strings.TrimLeft(lower[start+len(name):], " \t\n\r\f")
-		if (before == ' ' || before == '\t' || before == '\n' || before == '\r' || before == '/') && strings.HasPrefix(after, "=") {
-			value := strings.TrimLeft(attributes[len(attributes)-len(after)+1:], " \t\n\r\f")
-			if value != "" && (value[0] == '"' || value[0] == '\'') {
-				v, _, _ := strings.Cut(value[1:], string(value[0]))
-				return v
-			}
-			v, _, _ := strings.Cut(value, " ")
-			return v
-		}
-		search = start + len(name)
-	}
 }
 
 // Notifications are the toasts one request sends, in order. Handlers and hooks running for

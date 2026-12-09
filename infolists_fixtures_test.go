@@ -172,7 +172,7 @@ var skippedEntryCases = map[string]string{
 
 func entryCases() map[string]entryCase {
 	status := statusCases()
-	paid := func(s *Scope) bool { return truthyPHP(s.Record.Get("is_paid")) }
+	paid := func(s *Scope) bool { return phpTruthy(s.Record.Get("is_paid")) }
 	image := func(name string) *ImageEntry { return NewImageEntry(name).BaseURL("http://localhost/storage") }
 
 	return map[string]entryCase{

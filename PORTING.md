@@ -25,7 +25,15 @@ idiomatic Go.
   - formatting: `format.go` (`Formatting`, on the Scope), `format_number.go`,
     `format_date.go`, `format_locale.go`, `format_text.go`, `html.go` (sanitiser, URLs, CSS
     colours), `icons.go` (Heroicon and alias resolution).
-  - tables: `table.go`, `table_state.go`, `text_column.go` (also the `Column` interface);
+  - tables: `table.go` (options, `Load`, groups, summaries, reordering, selection),
+    `table_state.go` and `query_string.go` (PHP `parse_str` over an ordered `QueryMap`;
+    `query.go`'s `parseQuery` is its plain-map view), `table_persistence.go` (session state),
+    `table_endpoints.go` (`_alfakit/table/cell`, `reorder`, `columns`), `column.go` (the
+    `Column` interface and shared options), `text_column.go`, `icon_column.go`,
+    `image_column.go`, `color_column.go`, `editable_columns.go` (toggle, checkbox, text
+    input, select; `UpdateCell`), `summarizer.go`, `filters.go` (select, ternary, trashed,
+    custom filters, indicators). Bulk actions are actions (`NewBulkAction`,
+    `NewBulkActionGroup`, the prebuilt bulk actions); the table selects their records.
     data: `source.go` (`DataSource`, `ListQuery`, `Constraint`), `table_source.go`.
   - actions: `action.go` (`Action`, `Modal`, every builder), `action_group.go` (`ActionItem`,
     `ActionGroup`, `ActionSchemas`, `FindAction` for `parent>child` paths), `action_context.go`
@@ -61,12 +69,14 @@ idiomatic Go.
 - `*_test.go` at the root compare with the PHP fixtures in `testdata/fixtures/<area>/`
   (see `testdata/README.md`).
 - `playground/`: a Laravel Go app using the module through a `replace` directive (SQLite,
-  seeded `admin@example.com` / `password`). Panels `/admin` (Posts) and `/team` (read-only
-  Posts). `playground/tests/feature/` test the pages and endpoints through HTTP and SQL;
-  `playground/tests/browser/smoke.mjs` walks the panel in Chrome, and
+  seeded `admin@example.com` / `password`). Panels `/admin` (Posts, Drafts, Comments, and
+  Articles for the tables area) and `/team` (read-only Posts). `playground/tests/feature/`
+  test the pages and endpoints through HTTP and SQL; `playground/tests/browser/smoke.mjs`
+  walks the panel in Chrome, `tables.mjs` the Articles table, and
   `playground/tests/browser/panel.mjs` the sign-in, registration, email verification,
   password reset, profile, languages, custom page and second panel (run it from
-  `playground/`: it runs `./app queue:work --stop-when-empty` to send the emails).
+  `playground/`: it runs `./app queue:work --stop-when-empty` to send the emails). Run each
+  browser script on a freshly seeded database.
 
 One package, not one per area: forms, tables and actions refer to each other (a section has
 header actions, a table has row actions, an action has a form), which Go's packages cannot
@@ -183,16 +193,26 @@ cases you skip with the reason.
   SVG markup and URLs are not ported.
 - Formatting: locales en, de, fr, nl, hi_IN (others fall back to English); dates are English
   in every locale; currency names, file sizes, `toMinorUnits`, `Html::toText` and Markdown
-  are not ported (`markdown()` sends escaped paragraphs). A panel formats with
-  `Panel.Formatting(...)` (default en, USD, UTC), which also feeds the `localization` prop;
-  there is no per-user or per-request locale yet.
+  are not ported (an entry's `markdown()` sends escaped paragraphs; a text column's renders a
+  small Markdown subset, `format_text.go`). The scope's `Formatting`
+  follows the request's locale and the panel's `Currency(...)` / `Timezone(...)` (default
+  USD, UTC); stored dates without an offset are read as UTC (`AppTimezone`).
 - Layout: `deferLoading()` is accepted and ignored (children are always sent); fields under a
   `relationship()` are shown and validated but not saved (the related record is not written);
   wizard step hooks and the `halted` answer are not ported.
 - View page: no relation managers, sub-navigation or presence; infolist relationship
   aggregates (counts, sums) are not ported.
-- Tables: the page option `"all"`, filters, tabs, selection scope, cursor
-  pagination and JSON-path columns (`meta.color`) are not ported.
+- Tables: tabs, views, simple/cursor/load-more pagination, deferred totals, the
+  spreadsheet, content layouts (split/stack/grid), `records()` tables, aggregate columns
+  (`counts`, `exists`, `sum`), enum states, closure options that need the PHP container
+  (query closures, `hiddenOn`, label closures) and remote select-column options are not
+  ported; `tables_fixtures_test.go` lists the skipped fixture cases. Summarizers have no
+  custom aggregates, query narrowing or formatting. Saving a cell or a new order runs no
+  database transaction.
+- Tables format dates, numbers and money with the layout area's helpers and the scope's
+  `Formatting` (a column's own locale or timezone wins); one clock, `Scope.Now()`.
+- Table, filter and summary default texts are translation keys resolved with the scope's
+  translator; the select column's "The selected … is invalid." is English.
 - Relationship selects load every option, on the page and again when validating a submit.
 - The panel prop (`alfakit`): tenancy, MFA, plugins, render hooks
   other than the credit footer, SPA prefetch, the dashboard's widgets and its saved layout,

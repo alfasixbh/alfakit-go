@@ -903,6 +903,8 @@ func isBlank(value any) bool {
 		return v == ""
 	case []any:
 		return len(v) == 0
+	case *QueryMap:
+		return v.Len() == 0
 	}
 	return false
 }
@@ -930,24 +932,6 @@ func entryEmpty(value any) bool {
 		return v == 0
 	}
 	return false
-}
-
-// truthyPHP is PHP's (bool) cast.
-func truthyPHP(value any) bool {
-	switch v := plain(value).(type) {
-	case nil:
-		return false
-	case bool:
-		return v
-	case string:
-		return v != "" && v != "0"
-	case []any:
-		return len(v) > 0
-	}
-	if number, ok := numberOf(value); ok {
-		return number != 0
-	}
-	return true
 }
 
 // numberOf is a Go number as a float64.

@@ -67,7 +67,7 @@ func (w *TableWidget) Props(ctx *WidgetContext) (Map, error) {
 	if table.pluralModelLabel == "" {
 		table.PluralModelLabel(w.pluralModelLabel)
 	}
-	block, err := table.Load(ctx.Context(), w.source, TableStateFrom(prefixedQuery(ctx.Query, w.id)), ctx.Scope)
+	block, err := table.Load(ctx.Context(), w.source, ParseTableState(ctx.Query.Encode(), w.id), ctx.Scope)
 	if err != nil {
 		return nil, err
 	}

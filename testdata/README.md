@@ -13,8 +13,7 @@ which cases are skipped and why.
 | `infolists/` | Rust repo branch `port/layout` commit `44b13ba` (generated from a clean PHP tree) | `infolists_fixtures_test.go` |
 | `state/formatting.json` | Rust repo commit `49de081` | `formatting_fixtures_test.go` |
 | `pages/ViewRecord.json` | Rust repo branch `port/layout` commit `44b13ba` | `pages_fixtures_test.go` (view page) |
-| `tables/Table.json` | Rust repo commit `af6bbb1` | `tables_fixtures_test.go` |
-| `tables/TextColumn.json`, `tables/TableState.json` | Rust repo commit `280eac2` | `tables_fixtures_test.go` |
+| `tables/` (every file but `Summarizer.json`, whose cases need summarizer options not ported) | Rust repo commit `280eac2` | `tables_fixtures_test.go` |
 | `actions/` (28 files) | Rust repo commit `f5cc19e` | `actions_cases_test.go`, `actions_prebuilt_test.go`, `notifications_test.go` (through `actions_fixtures_test.go`) |
 | `pages/` | Rust repo commit `af6bbb1` | `pages_fixtures_test.go` |
 | `panel/` | Rust repo commit `894e840` | `panel_fixtures_test.go` (`Panel.json` shared props, navigation, menu items, themes, `translations.json`) |

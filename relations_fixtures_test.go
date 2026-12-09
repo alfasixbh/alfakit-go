@@ -47,10 +47,11 @@ func TestRelationManagerMatchesPHP(t *testing.T) {
 	partialProps := partial["response"].(map[string]any)["body"].(map[string]any)["props"].(map[string]any)
 	want := partialProps["alfakitLazy"].(map[string]any)[`relationManager:FxPages\CommentsRelationManager`].(map[string]any)
 
-	comments := &memorySource{rows: []map[string]any{
-		{"id": int64(1), "post_id": int64(1), "body": "Nice post", "deleted_at": nil},
-		{"id": int64(2), "post_id": int64(1), "body": "Thanks", "deleted_at": nil},
-	}}
+	// Newest first, as the default order lists them (the in-memory source does not sort).
+	comments := newFxSource(
+		map[string]any{"id": int64(2), "post_id": int64(1), "body": "Thanks", "deleted_at": nil},
+		map[string]any{"id": int64(1), "post_id": int64(1), "body": "Nice post", "deleted_at": nil},
+	)
 	owner := manager.Owner(nil, int64(1), comments, nil)
 	got, err := manager.Schema(context.Background(), NewScope("admin", PanelUser{Key: int64(1)}), owner, url.Values{})
 	if err != nil {

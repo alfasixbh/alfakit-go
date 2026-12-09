@@ -89,7 +89,7 @@ func (e *IconEntry) ToSchema(ctx *SchemaContext) Map {
 	item := e.item(state, s)
 	var icon, color string
 	if e.boolean {
-		if truthyPHP(state) {
+		if phpTruthy(state) {
 			icon, color = orDefault(e.trueIcon, "circle-check"), orDefault(e.trueColor, "success")
 		} else {
 			icon, color = orDefault(e.falseIcon, "circle-x"), orDefault(e.falseColor, "danger")
@@ -120,7 +120,7 @@ func (e *IconEntry) ToSchema(ctx *SchemaContext) Map {
 	putString(props, "size", e.size)
 	formatted := state
 	if e.boolean {
-		formatted = truthyPHP(state)
+		formatted = phpTruthy(state)
 	}
 	return e.render("IconEntry", ctx, props, formatted, e.urlFor(item))
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,7 +46,9 @@ type actionParams struct {
 	arguments   map[string]any
 	mountedData []map[string]any
 	password    *string
-	tableState  url.Values
+	// tableQuery is the table state "select all" sees: the page's (`tableQuery`), then the
+	// request's own keys.
+	tableQuery string
 }
 
 // inputTruthy is Laravel's `$request->boolean()`: 1, "1", true, "true", "on", "yes".
@@ -79,8 +82,8 @@ func inputScalar(value any) any {
 	return nil
 }
 
-// tableStateKeys are the table state a request may carry for "select all".
-var tableStateKeys = []string{"search", "sort", "direction", "page", "perPage"}
+// actionTableStateKeys are the table state a request may carry beside `tableQuery`.
+var actionTableStateKeys = []string{"search", "sort", "direction", "page", "perPage"}
 
 func paramsFrom(input map[string]any) actionParams {
 	params := actionParams{
@@ -88,7 +91,6 @@ func paramsFrom(input map[string]any) actionParams {
 		arguments:  inputObject(input["arguments"]),
 		record:     inputScalar(input["record"]),
 		allRecords: inputTruthy(input["allRecords"]),
-		tableState: url.Values{},
 	}
 	params.token, _ = input["token"].(string)
 	params.component, _ = input["component"].(string)
@@ -110,21 +112,18 @@ func paramsFrom(input map[string]any) actionParams {
 	if password, ok := input[PasswordConfirmationInput].(string); ok {
 		params.password = &password
 	}
-	// "Select all" sees the table as the page shows it: `tableQuery`, then the request's own.
-	if raw, ok := input["tableQuery"].(string); ok {
-		for key, value := range parseQuery(raw) {
-			if text, ok := value.(string); ok {
-				params.tableState.Set(key, text)
-			}
-		}
-	}
-	for _, key := range tableStateKeys {
+	// "Select all" sees the table as the page shows it (filters included): `tableQuery`,
+	// then the request's own keys, which win as the later ones.
+	raw, _ := input["tableQuery"].(string)
+	parts := []string{tableQuery(raw)}
+	for _, key := range actionTableStateKeys {
 		switch value := input[key].(type) {
 		case string, float64:
 			text, _ := textOf(value)
-			params.tableState.Set(key, text)
+			parts = append(parts, url.QueryEscape(key)+"="+url.QueryEscape(text))
 		}
 	}
+	params.tableQuery = strings.Join(slices.DeleteFunc(parts, func(part string) bool { return part == "" }), "&")
 	return params
 }
 
@@ -290,13 +289,20 @@ func locateInTable(r *web.Request, table *Table, source DataSource, scope *Scope
 	found := &located{context: NewActionContext(scope).WithOwner(table.actionOwner)}
 	switch {
 	case params.bulk:
-		records, err := selectedRecords(r, source, table, scope, params)
+		if !table.IsSelectionEnabled(scope) {
+			return nil, web.Abort(http.StatusForbidden)
+		}
+		state := ParseTableState(params.tableQuery, table.identifier)
+		records, err := table.SelectedRecords(r, source, params.records, params.allRecords, state, scope)
+		if refused, ok := tableErrorOf(err); ok {
+			return nil, web.JSON(Map{"message": refused.Message}).WithStatus(refused.Status)
+		}
 		if err != nil {
 			return nil, web.Fail(err)
 		}
 		found.siblings, found.records = table.bulkActions, records
 	case params.record != nil:
-		record, fail := findIn(r, source, params.record)
+		record, fail := findRow(r, table, source, params.record)
 		if fail != nil {
 			return nil, fail
 		}
@@ -332,30 +338,20 @@ func findIn(r *web.Request, source DataSource, key any) (*Record, *web.Response)
 	return record, nil
 }
 
-// selectedRecords are the rows a bulk action runs on: the posted keys, or every row
-// matching the table's search for "select all". Always read from the table's own data
-// source (a relation manager's: the parent's related records only).
-func selectedRecords(r *web.Request, source DataSource, table *Table, s *Scope, params actionParams) ([]*Record, error) {
-	if params.allRecords {
-		query := table.Query(TableStateFrom(params.tableState), s)
-		total, err := source.Count(r, query)
-		if err != nil {
-			return nil, err
-		}
-		query.Page, query.PerPage = 1, max(total, 1)
-		return source.List(r, query)
+// findRow reads a row by key among the records the table lists (its own constraints, trashed
+// rows included), or answers 404.
+func findRow(r *web.Request, table *Table, source DataSource, key any) (*Record, *web.Response) {
+	if !isScalar(key) || keyString(key) == "" {
+		return nil, web.Abort(http.StatusNotFound)
 	}
-	var records []*Record
-	for _, key := range params.records {
-		record, err := source.Find(r, key, nil)
-		if err != nil {
-			return nil, err
-		}
-		if record != nil {
-			records = append(records, record)
-		}
+	records, err := table.RecordsByKeys(r, source, []any{key})
+	if err != nil {
+		return nil, web.Fail(err)
 	}
-	return records, nil
+	if len(records) == 0 {
+		return nil, web.Abort(http.StatusNotFound)
+	}
+	return records[0], nil
 }
 
 // wantsJSON reports whether the request wants JSON rather than an Inertia visit.

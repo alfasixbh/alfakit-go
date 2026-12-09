@@ -56,7 +56,7 @@ func (p *Panel) switchLocale(r *web.Request) *web.Response {
 	if r.HasSession() {
 		r.Session().Put(LocaleSessionKey, form.Locale)
 	}
-	return web.Back().WithCookie(cookie.Forever(LocaleCookie, form.Locale))
+	return back(r, p.URL("")).WithCookie(cookie.Forever(LocaleCookie, form.Locale))
 }
 
 // globalSearch is `GET _alfakit/global-search?search=`: matching records of every searchable

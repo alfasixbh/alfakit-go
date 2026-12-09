@@ -159,7 +159,7 @@ func (m *RelationManager) LazySchema() Map {
 // (`RelationManagerSchema`); owner is the manager's owner of its actions (Owner).
 func (m *RelationManager) Schema(ctx context.Context, s *Scope, owner *ActionOwner, query url.Values) (Map, error) {
 	table := m.buildTable(s).ActionOwner(owner)
-	block, err := table.Load(ctx, owner.Source, TableStateFrom(prefixedQuery(query, m.Identifier())), s)
+	block, err := table.Load(ctx, owner.Source, ParseTableState(query.Encode(), m.Identifier()), s)
 	if err != nil {
 		return nil, err
 	}

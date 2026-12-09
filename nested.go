@@ -185,7 +185,7 @@ func (p *Panel) nestedList(r *web.Request) *web.Response {
 		return web.Abort(http.StatusForbidden)
 	}
 	table := n.table(scope)
-	block, err := table.Load(r, n.source, TableStateFrom(r.URL.Query()), scope)
+	block, err := table.Load(r, n.source, ParseTableState(r.URL.RawQuery, table.identifier), scope)
 	if err != nil {
 		return web.Fail(err)
 	}

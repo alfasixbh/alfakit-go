@@ -232,7 +232,7 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 			return web.Fail(err)
 		}
 		notify(r, name, t.T("auth.password_reset.request.sent"))
-		return web.Back()
+		return back(r, p.URL(""))
 
 	case page == pageResetPassword && name == "reset" && p.auth.passwordReset != nil:
 		form := struct {
@@ -297,7 +297,7 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 			return web.Fail(err)
 		}
 		notify(r, name, t.T("auth.email_verification.sent"))
-		return web.Back()
+		return back(r, p.URL(""))
 	}
 	return web.Abort(http.StatusNotFound)
 }

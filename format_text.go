@@ -1,8 +1,10 @@
 package alfakit
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // runeWidth is `mb_strwidth()` of one character: East Asian wide and fullwidth characters
@@ -67,4 +69,140 @@ func LimitWords(text string, words int, end string) string {
 		}
 	}
 	return text
+}
+
+// markdown is Markdown as sanitised HTML: paragraphs, headings, lists, **strong**, *em*,
+// `code`, [links](url) and line breaks. Raw HTML in the text is escaped.
+func markdown(text string) string {
+	var html strings.Builder
+	var paragraph []string
+	listTag := ""
+	var items []string
+	flushParagraph := func() {
+		if len(paragraph) > 0 {
+			lines := make([]string, len(paragraph))
+			for i, line := range paragraph {
+				lines[i] = markdownInline(line)
+			}
+			html.WriteString("<p>" + strings.Join(lines, "\n") + "</p>\n")
+			paragraph = nil
+		}
+	}
+	flushList := func() {
+		if listTag != "" {
+			html.WriteString("<" + listTag + ">\n")
+			for _, item := range items {
+				html.WriteString("<li>" + markdownInline(item) + "</li>\n")
+			}
+			html.WriteString("</" + listTag + ">\n")
+			listTag, items = "", nil
+		}
+	}
+	for line := range strings.Lines(text) {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			flushParagraph()
+			flushList()
+			continue
+		}
+		hashes := len(trimmed) - len(strings.TrimLeft(trimmed, "#"))
+		if hashes >= 1 && hashes <= 6 && strings.HasPrefix(trimmed[hashes:], " ") {
+			flushParagraph()
+			flushList()
+			fmt.Fprintf(&html, "<h%d>%s</h%d>\n", hashes, markdownInline(strings.TrimSpace(trimmed[hashes:])), hashes)
+			continue
+		}
+		tag, item := "", ""
+		for _, marker := range []string{"- ", "* ", "+ "} {
+			if rest, ok := strings.CutPrefix(trimmed, marker); ok {
+				tag, item = "ul", rest
+				break
+			}
+		}
+		if tag == "" {
+			if number, rest, ok := strings.Cut(trimmed, ". "); ok && allDigits(number) {
+				tag, item = "ol", rest
+			}
+		}
+		if tag != "" {
+			flushParagraph()
+			if listTag != tag {
+				flushList()
+				listTag = tag
+			}
+			items = append(items, item)
+			continue
+		}
+		flushList()
+		paragraph = append(paragraph, trimmed)
+	}
+	flushParagraph()
+	flushList()
+	return html.String()
+}
+
+func markdownInline(text string) string {
+	var out strings.Builder
+	rest := EscapeHTML(text)
+scan:
+	for rest != "" {
+		if after, ok := strings.CutPrefix(rest, "`"); ok {
+			if end := strings.IndexByte(after, '`'); end >= 0 {
+				out.WriteString("<code>" + after[:end] + "</code>")
+				rest = after[end+1:]
+				continue
+			}
+		}
+		for _, m := range [][2]string{{"**", "strong"}, {"__", "strong"}, {"*", "em"}, {"_", "em"}} {
+			if after, ok := strings.CutPrefix(rest, m[0]); ok {
+				if end := strings.Index(after, m[0]); end > 0 {
+					out.WriteString("<" + m[1] + ">" + markdownPlain(after[:end]) + "</" + m[1] + ">")
+					rest = after[end+len(m[0]):]
+					continue scan
+				}
+			}
+		}
+		if after, ok := strings.CutPrefix(rest, "["); ok {
+			if closeAt := strings.Index(after, "]("); closeAt >= 0 {
+				if end := strings.IndexByte(after[closeAt+2:], ')'); end >= 0 {
+					label, url := after[:closeAt], after[closeAt+2:closeAt+2+end]
+					if safeURL(url) != "" {
+						out.WriteString(`<a href="` + url + `">` + markdownPlain(label) + "</a>")
+					} else {
+						out.WriteString(label)
+					}
+					rest = after[closeAt+2+end+1:]
+					continue
+				}
+			}
+		}
+		r, size := utf8.DecodeRuneInString(rest)
+		out.WriteRune(r)
+		rest = rest[size:]
+	}
+	return out.String()
+}
+
+func markdownPlain(text string) string {
+	var out strings.Builder
+	rest := text
+	for rest != "" {
+		matched := false
+		for _, m := range [][2]string{{"**", "strong"}, {"*", "em"}} {
+			if after, ok := strings.CutPrefix(rest, m[0]); ok {
+				if end := strings.Index(after, m[0]); end > 0 {
+					out.WriteString("<" + m[1] + ">" + after[:end] + "</" + m[1] + ">")
+					rest = after[end+len(m[0]):]
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched {
+			r, size := utf8.DecodeRuneInString(rest)
+			out.WriteRune(r)
+			rest = rest[size:]
+		}
+	}
+	return out.String()
 }
