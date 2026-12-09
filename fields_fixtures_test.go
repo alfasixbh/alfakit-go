@@ -492,6 +492,36 @@ func fixtureRules(rules any) map[string][]string {
 	return out
 }
 
+// dropBoundRules removes PHP 0.2.13's `after_or_equal:…` / `before_or_equal:…` rules from a
+// case's expected rules: since 0.2.15 the bounds are closure rules (not listed).
+func dropBoundRules(c map[string]any) {
+	rules := c["validationRules"].(map[string]any)
+	for path, list := range rules {
+		kept := []any{}
+		for _, item := range list.([]any) {
+			if name, _ := item.(string); !strings.HasPrefix(name, "after_or_equal:") && !strings.HasPrefix(name, "before_or_equal:") {
+				kept = append(kept, item)
+			}
+		}
+		rules[path] = kept
+	}
+}
+
+// fieldFixedSince015 are cases whose PHP fixture (AlfaKit 0.2.13) encodes behaviour PHP 0.2.15
+// fixed; the expectation is patched until the fixtures are regenerated (testdata/README.md).
+var fieldFixedSince015 = map[string]func(c map[string]any){
+	// Pickers compare their bounds with closure rules in their own format.
+	"DatePicker/all_options":           dropBoundRules,
+	"DatePicker/with_record":           dropBoundRules,
+	"DateTimePicker/bounds_and_locale": dropBoundRules,
+	// …and send string bounds in the field's format (H:i:s with seconds).
+	"TimePicker/bounds_and_steps": func(c map[string]any) {
+		dropBoundRules(c)
+		json := c["json"].(map[string]any)
+		json["minDate"], json["maxDate"] = "09:00:00", "17:30:00"
+	},
+}
+
 func TestFieldFixtures(t *testing.T) {
 	for _, file := range fieldFixtures {
 		fixture := readFixture(t, file)
@@ -505,6 +535,9 @@ func TestFieldFixtures(t *testing.T) {
 						t.Skip(reason)
 					}
 					t.Fatal("the case is neither built nor skipped")
+				}
+				if fix, ok := fieldFixedSince015[id]; ok {
+					fix(c)
 				}
 				scope, form := fieldScope(c, fc)
 
