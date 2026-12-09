@@ -4,8 +4,11 @@
 # every make:alfakit-* command, alfakit:doctor, then the panel in Chrome
 # (scripts/generated-app.mjs).
 #
-#   scripts/fresh-app.sh [directory] [port]
+#   scripts/fresh-app.sh [directory] [port] [react|vue|svelte]
 #
+# The renderer (default react) is passed to `alfakit:install --renderer`: Laravel Go's starter
+# is React's, so for vue and svelte the installer adds the framework, its Vite plugin and the
+# panel's own entry beside the application's React pages.
 # Needs Go 1.27, the laravel CLI (~/.laravel/bin), npm and Playwright (see generated-app.mjs).
 # The application uses SQLite. It stops the server it starts.
 set -euo pipefail
@@ -13,6 +16,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 target="${1:-$(mktemp -d)/fresh-app}"
 port="${2:-8310}"
+renderer="${3:-react}"
+case "$renderer" in
+  react | vue | svelte) ;;
+  *) echo "renderer must be react, vue or svelte, not $renderer" >&2; exit 2 ;;
+esac
 laravel="${LARAVEL:-$HOME/.laravel/bin/laravel}"
 
 mkdir -p "$(dirname "$target")"
@@ -31,7 +39,7 @@ perl -0pi -e 's#import \(\n\tlaravel "go.laravel.com"#import (\n\talfakit "githu
 go mod tidy
 go build -o app .
 
-./app alfakit:install < /dev/null
+./app alfakit:install --renderer="$renderer" < /dev/null
 
 cat > database/migrations/2026_12_09_000000_create_blog_tables.go <<'EOF'
 package migrations
@@ -97,9 +105,15 @@ go vet ./...
 go build -o app .
 npm run build > /dev/null
 ./app alfakit:doctor --strict < /dev/null
+entry="resources/js/alfakit/app.ts"
+[ "$renderer" = react ] && entry="resources/js/alfakit/app.tsx"
+grep -q "from '@alfakit/$renderer'" "$entry" || { echo "$entry does not use @alfakit/$renderer"; exit 1; }
 
 ./app serve --host 127.0.0.1 --port "$port" > storage/logs/serve.log 2>&1 &
 server=$!
 trap 'kill $server 2>/dev/null || true' EXIT
 for _ in $(seq 1 50); do curl -fs "http://127.0.0.1:$port/up" > /dev/null && break || sleep 0.2; done
+# The panel's page loads this renderer's built entry.
+built="$(node -e "process.stdout.write(require('./public/build/manifest.json')['$entry'].file)")"
+curl -fsS "http://127.0.0.1:$port/admin/login" | grep -q "$built" || { echo "/admin/login does not load $entry"; exit 1; }
 node "$root/scripts/generated-app.mjs" "http://127.0.0.1:$port"
