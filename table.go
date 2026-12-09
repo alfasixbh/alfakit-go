@@ -10,8 +10,10 @@ import (
 // pagination and actions. PHP: Tables\Table.
 type Table struct {
 	columns           []Column
-	recordActions     []*Action
-	headerActions     []*Action
+	recordActions     []ActionItem
+	headerActions     []ActionItem
+	bulkActions       []ActionItem
+	actionOwner       *ActionOwner
 	defaultSort       *Sort
 	perPage           int
 	pageOptions       []int
@@ -32,11 +34,39 @@ func NewTable(columns ...Column) *Table {
 // Columns sets the columns.
 func (t *Table) Columns(columns ...Column) *Table { t.columns = columns; return t }
 
-// RecordActions are the actions of each row (default on a resource: Edit and Delete).
-func (t *Table) RecordActions(actions ...*Action) *Table { t.recordActions = actions; return t }
+// RecordActions are the actions (and groups) of each row (default on a resource: Edit and
+// Delete).
+func (t *Table) RecordActions(actions ...ActionItem) *Table { t.recordActions = actions; return t }
 
-// HeaderActions are the actions above the table (default on a resource: New).
-func (t *Table) HeaderActions(actions ...*Action) *Table { t.headerActions = actions; return t }
+// HeaderActions are the actions above the table (a toolbar).
+func (t *Table) HeaderActions(actions ...ActionItem) *Table { t.headerActions = actions; return t }
+
+// BulkActions run on the selected rows (bulk actions and BulkActionGroups); rows get
+// checkboxes.
+func (t *Table) BulkActions(actions ...ActionItem) *Table { t.bulkActions = actions; return t }
+
+// ToolbarActions are header and bulk actions together: items whose actions are all bulk
+// actions go to the bulk actions, the others above the table (PHP `toolbarActions()`).
+func (t *Table) ToolbarActions(actions ...ActionItem) *Table {
+	t.headerActions, t.bulkActions = nil, nil
+	for _, item := range actions {
+		flat := item.flatActions()
+		bulk := len(flat) > 0
+		for _, action := range flat {
+			bulk = bulk && action.IsBulk()
+		}
+		if bulk {
+			t.bulkActions = append(t.bulkActions, item)
+		} else {
+			t.headerActions = append(t.headerActions, item)
+		}
+	}
+	return t
+}
+
+// ActionOwner sets what the table's actions belong to (the page showing the table sets the
+// resource; a relation manager sets itself).
+func (t *Table) ActionOwner(owner *ActionOwner) *Table { t.actionOwner = owner; return t }
 
 // DefaultSort orders the list when the request names no sortable column ("asc" or "desc").
 func (t *Table) DefaultSort(column, direction string) *Table {
@@ -72,20 +102,13 @@ func (t *Table) PluralModelLabel(label string) *Table { t.pluralModelLabel = lab
 func (t *Table) RecordURL(url func(r *Record) string) *Table { t.recordURL = url; return t }
 
 // GetRecordActions are the row actions.
-func (t *Table) GetRecordActions() []*Action { return t.recordActions }
+func (t *Table) GetRecordActions() []ActionItem { return t.recordActions }
 
 // GetHeaderActions are the header actions.
-func (t *Table) GetHeaderActions() []*Action { return t.headerActions }
+func (t *Table) GetHeaderActions() []ActionItem { return t.headerActions }
 
-// RecordAction is a row action by name, or nil.
-func (t *Table) RecordAction(name string) *Action {
-	for _, action := range t.recordActions {
-		if action.Name() == name {
-			return action
-		}
-	}
-	return nil
-}
+// GetBulkActions are the bulk actions.
+func (t *Table) GetBulkActions() []ActionItem { return t.bulkActions }
 
 func (t *Table) plural() string {
 	if t.pluralModelLabel != "" {
@@ -183,6 +206,9 @@ func (t *Table) schema(state TableState, query ListQuery, records []*Record, tot
 		searchable = searchable || column.IsSearchable()
 	}
 
+	tableContext := NewActionContext(s).WithOwner(t.actionOwner)
+	headerActions := ActionSchemas(t.headerActions, tableContext)
+	bulkActions := ActionSchemas(t.bulkActions, tableContext)
 	rows := []Map{}
 	for _, record := range records {
 		cells := Map{}
@@ -193,13 +219,7 @@ func (t *Table) schema(state TableState, query ListQuery, records []*Record, tot
 		if t.recordURL != nil {
 			putString(row, "url", t.recordURL(record))
 		}
-		var actions []Map
-		for _, action := range t.recordActions {
-			if action.IsVisible(record, s) {
-				actions = append(actions, action.ToSchema(record, s))
-			}
-		}
-		if len(actions) > 0 {
+		if actions := ActionSchemas(t.recordActions, tableContext.WithRecord(record)); len(actions) > 0 {
 			row["actions"] = actions
 		}
 		rows = append(rows, row)
@@ -242,6 +262,13 @@ func (t *Table) schema(state TableState, query ListQuery, records []*Record, tot
 		"searchDebounce":    debounce,
 		"emptyState":        Map{"heading": heading, "description": nil, "icon": "inbox", "actions": nil},
 		"virtualize":        Map{"threshold": 50},
+	}
+	if len(headerActions) > 0 {
+		table["headerActions"] = headerActions
+	}
+	if len(bulkActions) > 0 {
+		table["bulkActions"] = bulkActions
+		table["selectable"] = true
 	}
 	putBool(table, "searchable", searchable)
 	putBool(table, "searchOnBlur", t.searchOnBlur)

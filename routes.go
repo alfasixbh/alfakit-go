@@ -30,6 +30,12 @@ func (p *Panel) Routes(route *routing.Router) {
 		route.Post(p.URL("logout"), p.logout)
 		route.Post(p.URL("_alfakit/actions"), p.action)
 		route.Get(p.URL("_alfakit/actions/modal"), p.modal)
+		route.Post(p.URL("_alfakit/actions/modal"), p.modal)
+		route.Get(p.URL("_alfakit/actions/download/{download}"), p.download)
+		route.Get(p.URL("_alfakit/notifications"), p.notificationsIndex)
+		route.Post(p.URL("_alfakit/notifications/read-all"), p.notificationsReadAll)
+		route.Post(p.URL("_alfakit/notifications/{notification}/read"), p.notificationRead)
+		route.Delete(p.URL("_alfakit/notifications"), p.notificationsDestroyAll)
 		route.Get(p.URL("{resource}"), p.list)
 		route.Get(p.URL("{resource}/create"), p.create)
 		route.Get(p.URL("{resource}/{record}/edit"), p.edit)
@@ -58,8 +64,12 @@ func (p *Panel) share(r *web.Request) (inertia.Props, error) {
 	if !ok {
 		return inertia.Props{}, nil
 	}
+	shared, err := p.shared(r, user)
+	if err != nil {
+		return nil, err
+	}
 	return inertia.Props{
-		"alfakit":            p.shared(r, user),
+		"alfakit":            shared,
 		"alfakitAppearance":  "system",
 		"alfakitSidebarOpen": nil,
 	}, nil

@@ -56,7 +56,8 @@ func (p *Panel) editURL(resource Resource, record *Record) string {
 }
 
 // tableFor is the resource's table for a scope, with the panel's defaults: labels, row
-// links to the edit page, and Edit and Delete as row actions when the resource sets none.
+// links to the edit page, Edit and Delete as row actions when the resource sets none, and
+// the resource as the owner of its actions.
 func (p *Panel) tableFor(resource Resource, s *Scope) *Table {
 	table := resource.Table(s)
 	if table.modelLabel == "" {
@@ -65,17 +66,14 @@ func (p *Panel) tableFor(resource Resource, s *Scope) *Table {
 	if table.pluralModelLabel == "" {
 		table.PluralModelLabel(PluralModelLabelOf(resource))
 	}
-	canUpdate := Can(resource, AbilityUpdate, s)
-	if table.recordURL == nil && canUpdate {
+	if table.recordURL == nil && Can(resource, AbilityUpdate, s) {
 		table.RecordURL(func(r *Record) string { return p.editURL(resource, r) })
 	}
 	if len(table.recordActions) == 0 {
-		if canUpdate {
-			table.recordActions = append(table.recordActions, NewEditAction(func(r *Record) string { return p.editURL(resource, r) }))
-		}
-		if Can(resource, AbilityDelete, s) {
-			table.recordActions = append(table.recordActions, NewDeleteAction())
-		}
+		table.recordActions = []ActionItem{NewEditAction(), NewDeleteAction()}
+	}
+	if table.actionOwner == nil {
+		table.actionOwner = p.resourceOwner(resource, nil)
 	}
 	return table
 }
@@ -97,16 +95,7 @@ func (p *Panel) list(r *web.Request) *web.Response {
 	}
 	block["key"], block["component"] = "table", "table"
 
-	headerActions := table.headerActions
-	if len(headerActions) == 0 && Can(resource, AbilityCreate, scope) {
-		headerActions = []*Action{NewCreateAction(resource.ModelLabel(), p.URL(resource.Slug()+"/create"))}
-	}
-	actions := []Map{}
-	for _, action := range headerActions {
-		if action.IsVisible(nil, scope) {
-			actions = append(actions, action.ToSchema(nil, scope))
-		}
-	}
+	actions := ActionSchemas(headerActionsOf(resource, "list", scope), NewActionContext(scope).WithOwner(table.actionOwner))
 
 	token, err := PageContext{Panel: p.id, Resource: resource.Slug(), Page: "list", User: req.user.KeyString()}.Seal(r)
 	if err != nil {
@@ -146,7 +135,7 @@ func (p *Panel) create(r *web.Request) *web.Response {
 	}
 	title := "Create " + resource.ModelLabel()
 
-	return p.render(scope, Map{
+	page := Map{
 		"class":       resource.Slug() + "/create",
 		"layout":      "app",
 		"title":       title,
@@ -154,7 +143,11 @@ func (p *Panel) create(r *web.Request) *web.Response {
 		"breadcrumbs": []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, {"label": "Create"}},
 		"content":     []Map{block},
 		"token":       token,
-	})
+	}
+	if actions := ActionSchemas(headerActionsOf(resource, "create", scope), NewActionContext(scope).WithOwner(p.resourceOwner(resource, nil))); len(actions) > 0 {
+		page["headerActions"] = actions
+	}
+	return p.render(scope, page)
 }
 
 func (p *Panel) edit(r *web.Request) *web.Response {
@@ -182,7 +175,7 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 	name := RecordTitle(resource, record)
 	title := "Edit " + name
 
-	return p.render(scope, Map{
+	page := Map{
 		"class":       resource.Slug() + "/edit",
 		"layout":      "app",
 		"title":       title,
@@ -191,7 +184,12 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 		"content":     []Map{block},
 		"token":       token,
 		"record":      record.Key,
-	})
+	}
+	context := NewActionContext(scope).WithOwner(p.resourceOwner(resource, record.Key)).WithRecord(record)
+	if actions := ActionSchemas(headerActionsOf(resource, "edit", scope), context); len(actions) > 0 {
+		page["headerActions"] = actions
+	}
+	return p.render(scope, page)
 }
 
 // formActions are a form page's submit and cancel buttons.

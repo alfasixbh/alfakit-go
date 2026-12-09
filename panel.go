@@ -25,6 +25,11 @@ type Panel struct {
 	errorPage string
 	resources []Resource
 	user      func(r *web.Request) (PanelUser, bool)
+
+	// databaseNotifications turns the bell on; pollingInterval refreshes it ("" never).
+	databaseNotifications bool
+	pollingInterval       string
+	notifiableType        string
 }
 
 // NewPanel returns a panel for the application's user model U, which *U implements
@@ -34,11 +39,16 @@ func NewPanel[U any, P interface {
 	*U
 	HasPanelUser
 }](id string) *Panel {
+	notifiableType := DefaultNotifiableType
+	if typed, ok := any(P(new(U))).(NotifiableTyped); ok {
+		notifiableType = typed.NotifiableType()
+	}
 	return &Panel{
-		id:       id,
-		path:     id,
-		brand:    "AlfaKit",
-		rootView: "app",
+		id:             id,
+		path:           id,
+		brand:          "AlfaKit",
+		rootView:       "app",
+		notifiableType: notifiableType,
 		user: func(r *web.Request) (PanelUser, bool) {
 			user := r.User[U]()
 			if user == nil {
@@ -71,6 +81,20 @@ func (p *Panel) LoginURL(url string) *Panel { p.loginURL = url; return p }
 // ErrorPage is the Inertia component that renders the panel's error responses (403, 404),
 // such as the application's "Error" page; "" uses the application's error handler.
 func (p *Panel) ErrorPage(component string) *Panel { p.errorPage = component; return p }
+
+// DatabaseNotifications shows the bell with the user's database notifications, refreshed
+// every 30 seconds (create the table with CreateNotificationsTable; send with
+// Notification.SendToDatabase).
+func (p *Panel) DatabaseNotifications() *Panel {
+	p.databaseNotifications, p.pollingInterval = true, "30s"
+	return p
+}
+
+// DatabaseNotificationsPolling sets how often the bell refreshes (`30s`, `2m`; "" never).
+func (p *Panel) DatabaseNotificationsPolling(interval string) *Panel {
+	p.databaseNotifications, p.pollingInterval = true, interval
+	return p
+}
 
 // ID is the panel's id.
 func (p *Panel) ID() string { return p.id }
@@ -105,7 +129,7 @@ func (p *Panel) login() string {
 }
 
 // shared is the `alfakit` prop: the panel as the renderers read it (`PanelSchema`).
-func (p *Panel) shared(r *web.Request, user PanelUser) Map {
+func (p *Panel) shared(r *web.Request, user PanelUser) (Map, error) {
 	current := r.URL.RequestURI()
 	path := r.URL.Path
 
@@ -148,6 +172,19 @@ func (p *Panel) shared(r *web.Request, user PanelUser) Map {
 		csrf = r.Session().Token()
 	}
 
+	var bell any
+	if p.databaseNotifications {
+		unread, err := UnreadNotificationsCount(r, Notifiable{Type: p.notifiableType, Key: user.Key})
+		if err != nil {
+			return nil, err
+		}
+		var interval any
+		if p.pollingInterval != "" {
+			interval = p.pollingInterval
+		}
+		bell = Map{"pollingInterval": interval, "unreadCount": unread}
+	}
+
 	return Map{
 		"id":             p.id,
 		"schemaContract": "1.0",
@@ -165,17 +202,16 @@ func (p *Panel) shared(r *web.Request, user PanelUser) Map {
 		"user":                        Map{"id": user.Key, "name": user.Name, "email": user.Email, "avatar": avatar},
 		"userMenu":                    Map{"items": []any{}, "logoutUrl": p.URL("logout")},
 		"endpoints": Map{
-			"action": p.URL("_alfakit/actions"),
-			"modal":  p.URL("_alfakit/actions/modal"),
-			"logout": p.URL("logout"),
-			// Not served yet. @alfakit/react before 0.2.13 re-renders forever when these are
-			// missing; the bell stays hidden without `databaseNotifications`, so nothing calls them.
+			"action":                  p.URL("_alfakit/actions"),
+			"modal":                   p.URL("_alfakit/actions/modal"),
+			"logout":                  p.URL("logout"),
 			"notifications":           p.URL("_alfakit/notifications"),
 			"notificationsReadAll":    p.URL("_alfakit/notifications/read-all"),
 			"notificationsDestroyAll": p.URL("_alfakit/notifications"),
 		},
-		"auth":     Map{"login": p.login(), "register": nil, "passwordReset": nil},
-		"flashKey": "alfakitNotifications",
+		"databaseNotifications": bell,
+		"auth":                  Map{"login": p.login(), "register": nil, "passwordReset": nil},
+		"flashKey":              "alfakitNotifications",
 		"localization": Map{
 			"code": "en", "tag": "en", "label": "English", "direction": "ltr", "fallbackLocale": "en",
 			"firstDayOfWeek": 0, "currency": "USD", "timezone": "UTC", "switcher": false,
@@ -184,5 +220,5 @@ func (p *Panel) shared(r *web.Request, user PanelUser) Map {
 		"csrf": csrf,
 		// Every renderer string has an English default in the client.
 		"translations": Map{},
-	}
+	}, nil
 }

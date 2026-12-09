@@ -18,10 +18,20 @@ idiomatic Go.
     layout: `section.go`, `grid.go`.
   - tables: `table.go`, `table_state.go`, `text_column.go` (also the `Column` interface);
     data: `source.go` (`DataSource`, `ListQuery`, `Constraint`), `table_source.go`.
-  - actions: `action.go` (`Action`, `Modal`, Create/Edit/Delete).
+  - actions: `action.go` (`Action`, `Modal`, every builder), `action_group.go` (`ActionItem`,
+    `ActionGroup`, `ActionSchemas`, `FindAction` for `parent>child` paths), `action_context.go`
+    (`ActionContext`, `ActionOwner`, `Relationship`), `action_run.go` (`ExecuteAction`:
+    authorisation, password confirmation, rate limiting, validation, hooks, redirects,
+    downloads, `ReplaceMountedAction`), `action_modal.go` (`ActionModal`), `action_text.go`
+    (headlines, `SanitizeURL`, icon aliases, English strings), `actions_prebuilt.go`
+    (Create/Edit/View/Delete/ForceDelete/Restore/Replicate, the bulk ones,
+    Associate/Dissociate/Attach/Detach).
+  - notifications: `notification.go` (`Notification`, the flash), `notification_action.go`,
+    `notification_database.go` (the `notifications` table, the bell's endpoints).
   - panel and HTTP: `resource.go`, `panel.go`, `routes.go` (routes, the panel's Inertia and
     auth middleware), `pages.go` (list/create/edit), `endpoints.go` (`_alfakit/actions`,
-    `_alfakit/actions/modal`, logout), `token.go`.
+    `_alfakit/actions/modal`, `_alfakit/actions/download/{id}`, logout), `query.go` (PHP's
+    bracket query syntax), `token.go`.
 - `*_test.go` at the root compare with the PHP fixtures in `testdata/fixtures/<area>/`
   (see `testdata/README.md`).
 - `playground/`: a Laravel Go app using the module through a `replace` directive (SQLite,
@@ -130,12 +140,23 @@ cases you skip with the reason.
 - URLs are relative (`/admin/posts`, PHP sends absolute ones); `page.class` is
   `<slug>/<page>` and the token payload is `{panel, resource, page, record, user,
   issued_at}` rather than PHP's page class and parameters (the token is opaque to clients).
-- Icons pass through as given: no heroicon alias resolution yet.
-- Tables: the page option `"all"`, filters, bulk actions, tabs, selection scope, cursor
+- Tables: the page option `"all"`, filters, tabs, selection scope, cursor
   pagination and JSON-path columns (`meta.color`) are not ported.
 - Relationship selects load every option, on the page and again when validating a submit.
 - The panel prop (`alfakit`) has only what the renderers need for these pages (no global
   search, command palette, error notifications, slots, real translations).
+- Actions: an unknown action's 404 message has no page class (`Action [x] could not be
+  resolved for component [page].`; PHP adds `on [App\…\Page]`). Row and bulk actions need
+  `component: "table"`, as in PHP.
+- Rate limiting uses Laravel Go's token bucket, not PHP's fixed window: with more than one
+  attempt a window the "wait N seconds" can differ.
+- Downloads are kept in the cache under a random 40-hex id and served once from
+  `_alfakit/actions/download/{id}?name=…`, not from PHP's signed URL.
+- "Back" after an action follows the Referer only on the app's host (else the panel root);
+  `SuccessRedirectURL` keeps external http(s) URLs as PHP does.
+- Not ported: wizards in action modals, undo tokens, `databaseTransaction`, schema-component
+  modal content, modal lifecycle hooks, gate ability strings, broadcast notifications,
+  Export/Import/History/Impersonate/LocaleSwitcher actions; the Select-modal relation cases.
 - Validation messages name nested items by their parent (`The selected tags is invalid.`),
   where PHP names the item path.
 

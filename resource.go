@@ -61,7 +61,30 @@ const (
 	AbilityCreate  Ability = "create"
 	AbilityUpdate  Ability = "update"
 	AbilityDelete  Ability = "delete"
+	// AbilityRestore, AbilityForceDelete and AbilityReplicate are checked by the Restore,
+	// ForceDelete and Replicate actions.
+	AbilityRestore     Ability = "restore"
+	AbilityForceDelete Ability = "forceDelete"
+	AbilityReplicate   Ability = "replicate"
 )
+
+// HeaderActioned sets the header actions of a resource's pages (`list`, `create`,
+// `edit`): by default the list has a "New …" button (CreateAction) and the others none.
+// Build them for the scope; prebuilt actions read the resource from their context.
+type HeaderActioned interface {
+	HeaderActions(page string, s *Scope) []ActionItem
+}
+
+// headerActionsOf are a page's header actions.
+func headerActionsOf(resource Resource, page string, s *Scope) []ActionItem {
+	if actioned, ok := resource.(HeaderActioned); ok {
+		return actioned.HeaderActions(page, s)
+	}
+	if page == "list" {
+		return []ActionItem{NewCreateAction()}
+	}
+	return nil
+}
 
 // PluralModelLabelOf is the resource's plural label.
 func PluralModelLabelOf(resource Resource) string {
