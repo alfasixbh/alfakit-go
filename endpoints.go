@@ -189,6 +189,8 @@ type located struct {
 	context  *ActionContext
 	records  []*Record
 	siblings []ActionItem
+	// ownerForm is a field action's owning form, built for the browser's state.
+	ownerForm *Form
 }
 
 func unresolved(action, component string) *web.Response {
@@ -206,11 +208,7 @@ func (p *Panel) locate(r *web.Request, c PageContext, params actionParams) (*loc
 	}
 	if reference, ok := strings.CutPrefix(params.component, "field:"); ok {
 		// An action on a field (prefix, suffix or hint): found in the field's form.
-		chain, context, fail := p.fieldAction(r, params.token, reference, params.action, params.input)
-		if fail != nil {
-			return nil, fail
-		}
-		return &located{chain: chain, context: context}, nil
+		return p.fieldAction(r, params.token, reference, params.action, params.input, stateInput(params.input["state"]))
 	}
 	switch {
 	case strings.HasPrefix(c.Page, customPagePrefix):
@@ -427,6 +425,9 @@ func (p *Panel) action(r *web.Request) *web.Response {
 		return web.InvalidErrors(outcome.Errors)
 	}
 
+	if found.ownerForm != nil {
+		return p.fieldActionResponse(r, user, found, outcome, notifications)
+	}
 	if wantsJSON(r) {
 		notifications.Flash(r)
 		if outcome.Download != nil {
@@ -700,4 +701,35 @@ func (p *Panel) logout(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return web.Redirect(cmpOr(p.login(), "/")).WithStatus(http.StatusSeeOther)
+}
+
+// fieldActionResponse is how a field action answers (PHP HandlesFieldActions): JSON with its
+// status, result, download link, redirect, the owning form and the notifications it sent,
+// which the browser shows from here (there is no page visit to flash them to).
+func (p *Panel) fieldActionResponse(r *web.Request, user PanelUser, found *located, outcome *RunOutcome, notifications *Notifications) *web.Response {
+	if outcome.Status == RunHalted || outcome.Status == RunCancelled {
+		return web.JSON(Map{"status": string(outcome.Status), "notifications": notifications.Take()})
+	}
+	var download any
+	if outcome.Download != nil {
+		stored, err := p.storeDownload(r, user, outcome.Download)
+		if err != nil {
+			return web.Fail(err)
+		}
+		download = stored
+	}
+	var redirect any
+	if url := safeURL(outcome.Redirect); url != "" {
+		redirect = url
+	}
+	scope := found.context.Scope
+	return web.JSON(Map{
+		"status":        "success",
+		"result":        outcome.Result,
+		"download":      download,
+		"closeModal":    outcome.CloseModal,
+		"redirect":      redirect,
+		"form":          found.ownerForm.Payload(scope),
+		"notifications": notifications.Take(),
+	})
 }

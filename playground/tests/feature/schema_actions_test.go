@@ -43,13 +43,17 @@ func TestFieldActionModalForm(t *testing.T) {
 	json.Get("/admin/_alfakit/schema/options?" + url.Values{"token": {create}, "component": {"action:field:nope::title.suggestTitle"}, "path": {"topic"}}.Encode()).AssertNotFound()
 
 	// Its modal opens from the field.
-	json.Get("/admin/_alfakit/actions/modal?"+url.Values{"token": {create}, "component": {"field:form::title"}, "action": {"suggestTitle"}, "ownerState": {ownerJSON}}.Encode()).
+	json.Get("/admin/_alfakit/actions/modal?"+url.Values{"token": {create}, "component": {"field:form::title"}, "action": {"suggestTitle"}, "state": {ownerJSON}}.Encode()).
 		AssertOK().AssertJSONPath("heading", "Suggest a title").AssertJSONPath("form.components.0.statePath", "topic")
 	// The action runs from the field, with its form validated.
-	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "component": "field:form::title", "action": "suggestTitle", "ownerState": owner, "data": map[string]any{}}).
+	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "component": "field:form::title", "action": "suggestTitle", "state": owner, "data": map[string]any{}}).
 		AssertUnprocessable()
-	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "component": "field:form::title", "action": "suggestTitle", "ownerState": owner, "data": map[string]any{"topic": "go"}}).
-		AssertOK()
+	// It answers with JSON (PHP HandlesFieldActions): the owning form and the notifications.
+	ran := json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "component": "field:form::title", "action": "suggestTitle", "state": owner, "data": map[string]any{"topic": "go"}}).
+		AssertOK().AssertJSONPath("status", "success").AssertJSONPath("form.state.title", "Draft").JSON[map[string]any]()
+	if notes, _ := ran["notifications"].([]any); len(notes) != 1 || notes[0].(map[string]any)["title"] != "Suggested a title about go" {
+		t.Errorf("notifications: %v", ran["notifications"])
+	}
 }
 
 // TestFieldActionRefusals checks the field and action checks of field actions (the showcase's
@@ -60,10 +64,10 @@ func TestFieldActionRefusals(t *testing.T) {
 	create := token(t, client, "/admin/showcase-items/create")
 	json := jsonClient(client.From("/admin/showcase-items/create"))
 	run := func(component, action string, owner map[string]any) int {
-		return json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "component": component, "action": action, "ownerState": owner, "data": map[string]any{}}).Status
+		return json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "component": component, "action": action, "state": owner, "data": map[string]any{}}).Status
 	}
 	modal := func(component, action string, owner map[string]any) int {
-		return json.Get("/admin/_alfakit/actions/modal?" + url.Values{"token": {create}, "component": {component}, "action": {action}, "ownerState": {string(mustJSON(t, owner))}}.Encode()).Status
+		return json.Get("/admin/_alfakit/actions/modal?" + url.Values{"token": {create}, "component": {component}, "action": {action}, "state": {string(mustJSON(t, owner))}}.Encode()).Status
 	}
 	schema := func(component string, owner map[string]any) (int, int) {
 		refresh := json.PostJSON("/admin/_alfakit/schema/refresh", map[string]any{"token": create, "component": component, "ownerState": owner, "state": map[string]any{}}).Status

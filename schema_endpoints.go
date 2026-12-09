@@ -164,10 +164,11 @@ func (p *Panel) schemaActionTarget(r *web.Request, token, reference string, inpu
 
 // schemaFieldActionTarget is the modal form of the action `name` on the field `{schema}::{key}`.
 func (p *Panel) schemaFieldActionTarget(r *web.Request, token, reference, name string, input map[string]any) (*schemaTarget, *web.Response) {
-	chain, context, fail := p.fieldAction(r, token, reference, name, input)
+	found, fail := p.fieldAction(r, token, reference, name, input, stateInput(input["ownerState"]))
 	if fail != nil {
 		return nil, fail
 	}
+	chain, context := found.chain, found.context
 	action := chain[len(chain)-1]
 	if !action.IsVisible(context) || !action.IsAuthorized(context) || action.IsDisabled(context) || !ancestorsAllow(chain, context) {
 		return nil, web.Abort(http.StatusForbidden)
@@ -178,21 +179,22 @@ func (p *Panel) schemaFieldActionTarget(r *web.Request, token, reference, name s
 // fieldAction finds the action `name` (a path, for actions nested in its modal) on the field
 // `{schema}::{key}` (PHP resolveFieldAction): the schema is a page form or an action's
 // modal form (resolved with the request's record and selection), built with the owning
-// form's state (`ownerState`); a hidden field is not found, a disabled one refused.
-func (p *Panel) fieldAction(r *web.Request, token, reference, name string, input map[string]any) ([]*Action, *ActionContext, *web.Response) {
+// form's state (`state` when the action runs or opens, `ownerState` on the schema
+// endpoints); a hidden field is not found, a disabled one refused.
+func (p *Panel) fieldAction(r *web.Request, token, reference, name string, input, ownerState map[string]any) (*located, *web.Response) {
 	if name == "" {
-		return nil, nil, web.Abortf(http.StatusBadRequest, "Missing action name.")
+		return nil, web.Abortf(http.StatusBadRequest, "Missing action name.")
 	}
 	at := strings.LastIndex(reference, "::")
 	if at <= 0 || at+2 >= len(reference) || strings.HasPrefix(reference, "field:") {
-		return nil, nil, web.Abortf(http.StatusBadRequest, "Malformed field reference.")
+		return nil, web.Abortf(http.StatusBadRequest, "Malformed field reference.")
 	}
 	schemaName, key := reference[:at], reference[at+2:]
 	owner, fail := p.schemaTarget(r, Map{"token": token, "component": schemaName, "record": input["record"], "records": input["records"], "bulk": input["bulk"], "arguments": input["arguments"]})
 	if fail != nil {
-		return nil, nil, fail
+		return nil, fail
 	}
-	scope, form := owner.forState(stateInput(input["ownerState"]))
+	scope, form := owner.forState(ownerState)
 	var field Field
 	for _, candidate := range form.Fields(scope) {
 		if candidate.StatePath() == key {
@@ -201,21 +203,22 @@ func (p *Panel) fieldAction(r *web.Request, token, reference, name string, input
 		}
 	}
 	if field == nil {
-		return nil, nil, web.Abortf(http.StatusNotFound, "Field not found.")
+		return nil, web.Abortf(http.StatusNotFound, "Field not found.")
 	}
 	var chain []*Action
 	if actioned, ok := field.(fieldActioned); ok {
 		chain = FindAction(actioned.fieldActions(), name)
 	}
 	if chain == nil {
-		return nil, nil, web.Abortf(http.StatusNotFound, "Action [%s] not found on the field.", name)
+		return nil, web.Abortf(http.StatusNotFound, "Action [%s] not found on the field.", name)
 	}
 	// A disabled field's actions are shown disabled and never run.
 	if isDisabled(field, scope) {
-		return nil, nil, web.Abort(http.StatusForbidden)
+		return nil, web.Abort(http.StatusForbidden)
 	}
 	action := chain[len(chain)-1]
-	return chain, action.contextFor(NewActionContext(scope).WithRecord(scope.Record).WithArguments(action.arguments)), nil
+	context := action.contextFor(NewActionContext(scope).WithRecord(scope.Record).WithArguments(action.arguments))
+	return &located{chain: chain, context: context, ownerForm: form}, nil
 }
 
 // actionFormTarget is an action's modal form, built for a scope's state.

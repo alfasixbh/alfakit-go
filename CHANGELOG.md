@@ -33,7 +33,9 @@ release (v0.2, v0.3) may change the API.
   (`action:{owner}.{name}`) as well as the create and edit page forms, so `Live()` fields and
   `AfterStateUpdated` work inside a modal.
 - Field actions (prefix, suffix and hint actions) run: the action endpoints find them from
-  `field:{schema}::{key}` with the owning form's state (`ownerState`), and the schema endpoints
+  `field:{schema}::{key}` with the owning form's state (`state`) and answer with JSON (status,
+  result, the owning form, the notifications sent) as PHP's `HandlesFieldActions` does; their
+  modal opens; and the schema endpoints, given the owning form's state as `ownerState`,
   serve their modal forms (`action:field:{schema}::{key}.{name}`), as PHP's `ResolvesSchemas`
   does: a hidden field is not found (404); a disabled field, or a hidden, unauthorised or
   disabled action, is refused (403).
@@ -41,7 +43,8 @@ release (v0.2, v0.3) may change the API.
   does; the rebuilt form used to put the server's value back.
 - The options endpoint serves a table's filters form (`table.filters`,
   `relationManager:{name}.filters`): a `Searchable()` select filter searches and labels its
-  options instead of answering 404; the dashboard's filters form (`form`, or `action:filter`
+  options instead of answering 404 (like PHP, a searchable relationship filter without
+  `Preload()` sends no options with the table and searches the server); the dashboard's filters form (`form`, or `action:filter`
   in a slide-over) is served too. Table widgets' filters and nested resources' forms and
   lists are not served yet.
 

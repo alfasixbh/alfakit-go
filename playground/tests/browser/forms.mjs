@@ -216,9 +216,10 @@ await check('edit and save', async () => {
 
 await check('field action modal: live field and searchable select', async () => {
   await page.goto(`${base}/admin/posts/create`)
+  await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Suggest' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('heading', { name: 'Suggest a title' }).waitFor({ timeout: 5000 })
+  await dialog.getByText('Suggest a title', { exact: true }).first().waitFor({ timeout: 5000 })
   const refreshed = page.waitForResponse((response) => response.url().includes('/_alfakit/schema/refresh'))
   await dialog.getByLabel('Angle').fill('generics')
   await dialog.getByLabel('Angle').blur()
