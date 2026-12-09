@@ -370,12 +370,13 @@ func dateBound(name, bound string, accept func(order int) bool) validation.Rule 
 	})
 }
 
-// notOnDays refuses the disabled days.
+// notOnDays refuses the disabled days, with the validator's `in` message (PHP's
+// `validation.in`).
 func notOnDays(days []string) validation.Rule {
 	return rule.Func(func(_ context.Context, field validation.Field) error {
 		text, _ := field.Value.(string)
 		if moment, ok := parseMoment(text); ok && contains(days, PHPDate(moment, "Y-m-d")) {
-			return &validation.Failure{Rule: "in", Message: "The selected :attribute is invalid."}
+			return &validation.Failure{Rule: "in"}
 		}
 		return nil
 	})

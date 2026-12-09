@@ -812,7 +812,8 @@ func (f *FileUpload) Rules(s *Scope) FieldRules {
 	} else {
 		own = append(own, NewRule("max:1", rule.Func(func(_ context.Context, field validation.Field) error {
 			if items, ok := field.Value.([]any); ok && len(items) > 1 {
-				return &validation.Failure{Rule: "max", Replace: map[string]string{"max": "1"}, Message: "The :attribute field must not have more than 1 items."}
+				// The validator's `max.array` message, PHP's `validation.max.array`.
+				return &validation.Failure{Rule: "max", Replace: map[string]string{"max": "1"}}
 			}
 			return nil
 		})))

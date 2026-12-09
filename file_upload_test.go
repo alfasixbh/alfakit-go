@@ -70,3 +70,29 @@ func TestFileUploadRules(t *testing.T) {
 		}
 	}
 }
+
+// TestLaravelRuleMessages: a single upload with two files and a disabled day get the
+// validator's `max.array` and `in` messages (PHP's `validation.*` keys), not texts of
+// AlfaKit's own.
+func TestLaravelRuleMessages(t *testing.T) {
+	scope := NewScope("admin", PanelUser{Key: int64(1)}).WithOperation(OperationCreate)
+	for _, c := range []struct {
+		form *Form
+		data map[string]any
+		path string
+		want string
+	}{
+		{NewForm(NewFileUpload("attachment")), map[string]any{"attachment": []any{"tmp:01HZZZZZZZZZZZZZZZZZZZZZZZ.pdf", "tmp:01HYYYYYYYYYYYYYYYYYYYYYYY.pdf"}},
+			"attachment", "The attachment field must not have more than 1 items."},
+		{NewForm(NewDatePicker("starts_on").DisabledDates("2026-01-05")), map[string]any{"starts_on": "2026-01-05"},
+			"starts_on", "The selected starts on is invalid."},
+	} {
+		_, invalid, err := c.form.Validate(t.Context(), c.data, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := FirstMessages(invalid)[c.path]; got != c.want {
+			t.Errorf("%s: %q, want %q", c.path, got, c.want)
+		}
+	}
+}

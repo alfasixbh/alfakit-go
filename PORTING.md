@@ -223,7 +223,7 @@ cases you skip with the reason.
 - Tables format dates, numbers and money with the layout area's helpers and the scope's
   `Formatting` (a column's own locale or timezone wins); one clock, `Scope.Now()`.
 - Table, filter and summary default texts are translation keys resolved with the scope's
-  translator; the select column's "The selected … is invalid." is English.
+  translator; the select column's "The selected … is invalid." is the validator's (English).
 - Relationship selects load every option, on the page and again when validating a submit.
 - The panel prop (`alfakit`): tenancy, MFA, plugins, render hooks
   other than the credit footer, SPA prefetch, the dashboard's widgets and its saved layout,
@@ -264,10 +264,11 @@ cases you skip with the reason.
 - Forms: AlfaKit's own field texts (key-value labels, boolean Yes/No, repeater and builder
   add labels, modal table select, upload types and errors, rich editor colours, slider and
   builder limits, the icon picker) are translation keys resolved with the scope's translator.
-  Still English: Laravel-style messages written in Go (`The selected :attribute is invalid.`,
-  a single FileUpload's "must not have more than 1 items"), the options endpoint's "Select
-  field not found." and Select's language and currency option names (PHP asks Intl for
-  display names in the locale). Dates and floats in forms use the shared `PHPDate` and
+  Laravel's own rule messages (`in`, `max.array`, `required`, …) come from Laravel Go's
+  validator, which has no translations: they are English in every locale (PHP reads them
+  from the app's `validation` language file). The options endpoint's "Select field not
+  found." is a literal in PHP too. Still English: Select's language and currency option
+  names (PHP asks Intl for display names in the locale). Dates and floats in forms use the shared `PHPDate` and
   `phpFloat`.
 - One HTML sanitiser (`html.go` `SanitizeHTML`, Symfony's rules: unknown elements are dropped
   with their content). RichEditor's `LinkProtocols` then removes the `href` of links with
