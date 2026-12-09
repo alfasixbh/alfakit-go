@@ -52,3 +52,20 @@ func TestSanitizeHTML(t *testing.T) {
 		t.Errorf("MarkdownToHTML: %q", got)
 	}
 }
+
+// modalTableSelectCases are the ModalTableSelect fixture cases.
+var modalTableSelectCases = map[string]fieldCase{
+	"ModalTableSelect/bare_relationship": {build: single(NewModalTableSelect("author_id").Relationship("author", "name"))},
+	"ModalTableSelect/multiple_all_options": {build: single(NewModalTableSelect("post_ids").Multiple().MinItems(1).MaxItems(2).
+		RecordTitleAttribute("title").ModalHeading("Pick posts").SelectActionLabel("Choose posts"))},
+	"ModalTableSelect/multiple_with_selection": {build: single(NewModalTableSelect("post_ids").Multiple().RecordTitleAttribute("title").
+		OptionLabelsUsing(func(values []any, _ *Scope) map[string]string {
+			labels := map[string]string{}
+			for _, value := range values {
+				labels[keyString(value)] = "Post #" + keyString(value)
+			}
+			return labels
+		}))},
+	"ModalTableSelect/custom_select_action": {build: single(NewModalTableSelect("author_id").Relationship("author", "name").
+		SelectActionLabel("Browse").SelectActionIcon("heroicon-o-magnifying-glass"))},
+}
