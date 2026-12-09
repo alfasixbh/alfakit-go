@@ -20,9 +20,9 @@ import (
 // saved content never references a temporary file.
 
 var (
-	attachmentKeys       = regexp.MustCompile(`tmp:[0-9A-Za-z.]+`)
-	attachmentImageTags  = regexp.MustCompile(`(?i)<img\b[^>]*>`)
-	attachmentImageSrc   = regexp.MustCompile(`(?i)\bsrc\s*=\s*(?:"(tmp:[^"]*)"|'(tmp:[^']*)')`)
+	attachmentKeys           = regexp.MustCompile(`tmp:[0-9A-Za-z.]+`)
+	attachmentImageTags      = regexp.MustCompile(`(?i)<img\b[^>]*>`)
+	attachmentImageSrc       = regexp.MustCompile(`(?i)\bsrc\s*=\s*(?:"(tmp:[^"]*)"|'(tmp:[^']*)')`)
 	attachmentMarkdownImages = regexp.MustCompile(`!\[([^\]]*)\]\((tmp:[^)\s]*)\)`)
 )
 
