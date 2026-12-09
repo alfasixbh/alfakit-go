@@ -109,6 +109,8 @@ await check('searchable relationship filter searches on the server', async () =>
   await visit('?perPage=25&sort=title&direction=asc')
   await page.getByRole('button', { name: 'Filters' }).click()
   await page.getByRole('combobox', { name: 'Author' }).click()
+  // Type once the select's search input has focus (Svelte moves it there after opening).
+  await page.waitForFunction(() => document.activeElement?.tagName === 'INPUT', null, { timeout: 5000 })
   const searched = page.waitForResponse((response) => response.url().includes('/_alfakit/schema/options') && response.url().includes('search=bob'))
   await page.keyboard.type('bob')
   const response = await searched
