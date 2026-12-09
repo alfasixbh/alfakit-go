@@ -52,6 +52,63 @@ func TestFieldActionModalForm(t *testing.T) {
 		AssertOK()
 }
 
+// TestFieldActionRefusals checks the field and action checks of field actions (the showcase's
+// slug and publish date): a hidden field is not found; a disabled field, a hidden action and a
+// disabled action are refused, on the action, its modal and the schema endpoints alike.
+func TestFieldActionRefusals(t *testing.T) {
+	client := showcase(t)
+	create := token(t, client, "/admin/showcase-items/create")
+	json := jsonClient(client.From("/admin/showcase-items/create"))
+	run := func(component, action string, owner map[string]any) int {
+		return json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "component": component, "action": action, "ownerState": owner, "data": map[string]any{}}).Status
+	}
+	modal := func(component, action string, owner map[string]any) int {
+		return json.Get("/admin/_alfakit/actions/modal?" + url.Values{"token": {create}, "component": {component}, "action": {action}, "ownerState": {string(mustJSON(t, owner))}}.Encode()).Status
+	}
+	schema := func(component string, owner map[string]any) (int, int) {
+		refresh := json.PostJSON("/admin/_alfakit/schema/refresh", map[string]any{"token": create, "component": component, "ownerState": owner, "state": map[string]any{}}).Status
+		options := json.Get("/admin/_alfakit/schema/options?" + url.Values{"token": {create}, "component": {component}, "path": {"x"}, "ownerState": {string(mustJSON(t, owner))}}.Encode()).Status
+		return refresh, options
+	}
+
+	published := map[string]any{"status": "published"}
+	if got := run("field:form::published_at", "now", published); got != 200 {
+		t.Errorf("visible field: %d", got)
+	}
+	// The publish date is hidden unless the item is published.
+	draft := map[string]any{"status": "draft"}
+	if got := run("field:form::published_at", "now", draft); got != 404 {
+		t.Errorf("hidden field: %d", got)
+	}
+	if got := modal("field:form::published_at", "now", draft); got != 404 {
+		t.Errorf("hidden field modal: %d", got)
+	}
+
+	for name, c := range map[string]struct {
+		owner map[string]any
+		want  int
+	}{
+		"enabled":         {map[string]any{"title": "Hello", "slug": "old"}, 200},
+		"disabled field":  {map[string]any{"title": "Hello", "slug": "old", "status": "review"}, 403},
+		"hidden action":   {map[string]any{"title": "", "slug": "old"}, 403},
+		"disabled action": {map[string]any{"title": "Hello", "slug": "hello"}, 403},
+	} {
+		if got := run("field:form::slug", "regenerate", c.owner); got != c.want {
+			t.Errorf("%s: run %d, want %d", name, got, c.want)
+		}
+		if c.want == 200 {
+			continue
+		}
+		// As in PHP, a disabled action's modal still opens (its submit is refused).
+		if got := modal("field:form::slug", "regenerate", c.owner); got != c.want && name != "disabled action" {
+			t.Errorf("%s: modal %d, want %d", name, got, c.want)
+		}
+		if refresh, options := schema("action:field:form::slug.regenerate", c.owner); refresh != c.want || options != c.want {
+			t.Errorf("%s: refresh %d, options %d, want %d", name, refresh, options, c.want)
+		}
+	}
+}
+
 // TestActionModalFormRefresh checks a refresh of a page action's modal form (the posts list's
 // "notify"): it answers the action's form for the sent state; an unknown action is not found.
 func TestActionModalFormRefresh(t *testing.T) {
@@ -99,4 +156,17 @@ func assertJSONEqual(t *testing.T, name string, got, want any) {
 	if g, w := string(mustJSON(t, got)), string(mustJSON(t, want)); g != w {
 		t.Errorf("%s: got %s, want %s", name, g, w)
 	}
+}
+
+// TestDashboardFiltersForm checks the dashboard's filters form on the schema endpoints: its
+// status select's options and a refresh; another component is not found.
+func TestDashboardFiltersForm(t *testing.T) {
+	client, _ := panel(t)
+	dashboard := token(t, client, "/admin")
+	json := jsonClient(client.From("/admin"))
+	json.Get("/admin/_alfakit/schema/options?"+url.Values{"token": {dashboard}, "component": {"form"}, "path": {"status"}, "values[0]": {"draft"}}.Encode()).
+		AssertOK().AssertJSONPath("labels.draft", "Draft")
+	json.PostJSON("/admin/_alfakit/schema/refresh", map[string]any{"token": dashboard, "component": "form", "path": "status", "state": map[string]any{"status": "draft"}}).
+		AssertOK().AssertJSONPath("state.status", "draft")
+	json.PostJSON("/admin/_alfakit/schema/refresh", map[string]any{"token": dashboard, "component": "action:filter", "state": map[string]any{}}).AssertNotFound()
 }

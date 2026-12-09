@@ -35,11 +35,15 @@ release (v0.2, v0.3) may change the API.
 - Field actions (prefix, suffix and hint actions) run: the action endpoints find them from
   `field:{schema}::{key}` with the owning form's state (`ownerState`), and the schema endpoints
   serve their modal forms (`action:field:{schema}::{key}.{name}`), as PHP's `ResolvesSchemas`
-  does: a hidden field or action is not found, a disabled field, or a hidden, unauthorised or
-  disabled action, is refused.
+  does: a hidden field is not found (404); a disabled field, or a hidden, unauthorised or
+  disabled action, is refused (403).
+- `schema/refresh` keeps what `AfterStateUpdated` sets on a read-only or disabled field, as PHP
+  does; the rebuilt form used to put the server's value back.
 - The options endpoint serves a table's filters form (`table.filters`,
   `relationManager:{name}.filters`): a `Searchable()` select filter searches and labels its
-  options instead of answering 404. Table widgets' filters are not served yet.
+  options instead of answering 404; the dashboard's filters form (`form`, or `action:filter`
+  in a slide-over) is served too. Table widgets' filters and nested resources' forms and
+  lists are not served yet.
 
 ## [0.1.1] - 2026-12-09
 

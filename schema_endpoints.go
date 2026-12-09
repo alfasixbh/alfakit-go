@@ -47,7 +47,8 @@ type schemaTarget struct {
 // schemaTarget finds the form a request's token and `component` name, as PHP's
 // ResolvesSchemas does, after the checks of the page or modal that shows it:
 //
-//   - `form` (or none): the create or edit page's form;
+//   - `form` (or none): the create or edit page's form, or the dashboard's filters form
+//     (`action:filter` when the filters are in a slide-over);
 //   - `action:{owner}.{name}`: an action's modal form (`action:table.edit`,
 //     `action:relationManager:tags.attach`, `action:create`), found as running the action
 //     finds it, with the request's `record`, `records` and `bulk`; hidden, unauthorised or
@@ -60,10 +61,30 @@ type schemaTarget struct {
 func (p *Panel) schemaTarget(r *web.Request, input map[string]any) (*schemaTarget, *web.Response) {
 	token, _ := input["token"].(string)
 	component, _ := input["component"].(string)
+	if c, _, fail := p.openContext(r, token); fail != nil {
+		return nil, fail
+	} else if c.Page == pageDashboard {
+		return p.dashboardFiltersTarget(r, component)
+	}
 	if reference, ok := strings.CutPrefix(component, "action:"); ok {
 		return p.schemaActionTarget(r, token, reference, input)
 	}
 	return p.schemaPageTarget(r, token, component)
+}
+
+// dashboardFiltersTarget is the dashboard's filters form: inline (`form`) or in the filter
+// action's slide-over (`action:filter`).
+func (p *Panel) dashboardFiltersTarget(r *web.Request, component string) (*schemaTarget, *web.Response) {
+	board := p.dashboard
+	if board == nil || board.filtersForm == nil || p.users.current(r) == nil {
+		return nil, web.Abortf(http.StatusNotFound, "Schema [%s] not found.", component)
+	}
+	inline := board.filtersLayout == FiltersAsForm && (component == "" || component == "form")
+	slideOver := board.filtersLayout == FiltersAsAction && (component == "action:filter" || component == "action:page.filter")
+	if !inline && !slideOver {
+		return nil, web.Abortf(http.StatusNotFound, "Schema [%s] not found.", component)
+	}
+	return &schemaTarget{scope: p.Scope(p.visit(r)).WithOperation(OperationCreate), build: board.filtersForm}, nil
 }
 
 // schemaPageTarget is the create or edit page's form the token names.
@@ -276,8 +297,10 @@ func (p *Panel) refresh(r *web.Request) *web.Response {
 			if updated, ok := field.(fieldState); ok {
 				updated.afterStateUpdated(newStateUpdate(state, scope, body.Path, old))
 			}
-			// Conditions may depend on what the callbacks set: build the form again.
-			scope, form = target.forState(state)
+			// Conditions may depend on what the callbacks set: build the form again, keeping
+			// what they set (read-only fields included), as PHP applies the client state once.
+			scope = target.scope.WithState(state)
+			form = target.build(scope)
 		}
 	}
 	if err := scope.Err(); err != nil {

@@ -270,7 +270,7 @@ func suggestTitle() *alfakit.Action {
 			).Searchable().Required(),
 			alfakit.NewTextInput("angle").Live().
 				AfterStateUpdated(func(u *alfakit.StateUpdate) { u.Set("preview", "Why "+u.Text()) }),
-			alfakit.NewTextInput("preview"),
+			alfakit.NewTextInput("preview").ReadOnly(),
 		).
 		Action(func(call *alfakit.ActionCall) (alfakit.ActionResult, error) {
 			call.Notify(alfakit.NewNotification().Success().Title("Suggested a title about " + fmt.Sprint(call.Data["topic"])))

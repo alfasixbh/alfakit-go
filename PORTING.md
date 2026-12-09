@@ -238,6 +238,11 @@ cases you skip with the reason.
   no relation groups, sub-navigation, view pages or `ManageRelatedRecords` pages. Nested
   resources' parent breadcrumb opens the parent's edit page (PHP: its view page).
 
+- Schema endpoints (`schema/refresh`, `schema/options`) serve the create and edit page forms
+  of top-level resources, action modal forms (`action:{owner}.{name}`), field actions' modal
+  forms (`action:field:{schema}::{key}.{name}`), the filters form of a resource's or a
+  relation manager's table (`{owner}.filters`) and the dashboard's filters form; not nested
+  resources' forms or lists, nor table widgets' filters.
 - Form pages: the submit action has no `hasModal`, and there is no "Create & create
   another" action.
 - URLs are relative (`/admin/posts`, PHP sends absolute ones); `page.class` is
