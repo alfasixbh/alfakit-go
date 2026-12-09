@@ -751,3 +751,46 @@ func sanitizeHTMLLinks(markup string, protocols []string) string {
 		return strings.Replace(tag, href[0], "", 1)
 	})
 }
+
+// StripTags removes HTML tags and comments from text and trims it, as PHP's
+// `trim(strip_tags($text))` does; entities stay as they are.
+func StripTags(text string) string {
+	var out strings.Builder
+	for i := 0; i < len(text); {
+		if text[i] != '<' {
+			out.WriteByte(text[i])
+			i++
+			continue
+		}
+		if strings.HasPrefix(text[i:], "<!--") {
+			end := strings.Index(text[i+4:], "-->")
+			if end < 0 {
+				break
+			}
+			i += 4 + end + 3
+			continue
+		}
+		// Skip to the tag's closing `>`, outside quoted attribute values.
+		var quote byte
+		j := i + 1
+	tag:
+		for ; j < len(text); j++ {
+			switch c := text[j]; {
+			case quote != 0:
+				if c == quote {
+					quote = 0
+				}
+			case c == '"' || c == '\'':
+				quote = c
+			case c == '>':
+				break tag
+			}
+		}
+		i = j + 1
+	}
+	return strings.TrimSpace(out.String())
+}
+
+// StripTagsState shows a rich text column's state as plain text, for
+// TextColumn.FormatStateUsing: `NewTextColumn("body").FormatStateUsing(alfakit.StripTagsState)`.
+func StripTagsState(c *Cell) any { return StripTags(c.Text()) }

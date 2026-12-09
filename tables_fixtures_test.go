@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,8 +11,10 @@ import (
 	"time"
 
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
+	"go.laravel.com/schema"
 	"go.laravel.com/validation/rule"
+
+	"github.com/alfasixbh/alfakit-go/internal/testdb"
 )
 
 // The table fixtures (testdata/fixtures/tables) ran the PHP package over a seeded SQLite
@@ -23,23 +24,72 @@ import (
 
 const fixtureNow = "2026-01-15 12:00:00"
 
-var fixtureSchema = []string{
-	`create table users (id integer primary key autoincrement, name varchar not null, email varchar not null, password varchar not null, created_at datetime, updated_at datetime)`,
-	`create table categories (id integer primary key autoincrement, name varchar not null, slug varchar not null, created_at datetime, updated_at datetime)`,
-	`create table posts (id integer primary key autoincrement, title varchar not null, slug varchar, author_id integer, category_id integer,
-		is_published tinyint(1) not null default 0, rating integer, status varchar, published_at datetime, content text, meta text,
-		tags_list text, images text, created_at datetime, updated_at datetime, deleted_at datetime)`,
-	`create table comments (id integer primary key autoincrement, post_id integer not null, author_name varchar not null, body text not null, sort integer, created_at datetime, updated_at datetime)`,
+// createFixtureTables creates the fixtures' tables with the schema builder, so they get each
+// database's own types (a boolean is `boolean` on PostgreSQL, `tinyint(1)` elsewhere).
+func createFixtureTables(ctx context.Context) error {
+	for _, create := range []func() error{
+		func() error {
+			return schema.Create(ctx, "users", func(table *schema.Blueprint) {
+				table.ID()
+				table.String("name")
+				table.String("email")
+				table.String("password")
+				table.DateTime("created_at").Nullable()
+				table.DateTime("updated_at").Nullable()
+			})
+		},
+		func() error {
+			return schema.Create(ctx, "categories", func(table *schema.Blueprint) {
+				table.ID()
+				table.String("name")
+				table.String("slug")
+				table.DateTime("created_at").Nullable()
+				table.DateTime("updated_at").Nullable()
+			})
+		},
+		func() error {
+			return schema.Create(ctx, "posts", func(table *schema.Blueprint) {
+				table.ID()
+				table.String("title")
+				table.String("slug").Nullable()
+				table.Integer("author_id").Nullable()
+				table.Integer("category_id").Nullable()
+				table.Boolean("is_published").Default(false)
+				table.Integer("rating").Nullable()
+				table.String("status").Nullable()
+				table.DateTime("published_at").Nullable()
+				table.Text("content").Nullable()
+				table.Text("meta").Nullable()
+				table.Text("tags_list").Nullable()
+				table.Text("images").Nullable()
+				table.DateTime("created_at").Nullable()
+				table.DateTime("updated_at").Nullable()
+				table.DateTime("deleted_at").Nullable()
+			})
+		},
+		func() error {
+			return schema.Create(ctx, "comments", func(table *schema.Blueprint) {
+				table.ID()
+				table.Integer("post_id")
+				table.String("author_name")
+				table.Text("body")
+				table.Integer("sort").Nullable()
+				table.DateTime("created_at").Nullable()
+				table.DateTime("updated_at").Nullable()
+			})
+		},
+	} {
+		if err := create(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// fixtureDB opens a SQLite file with the fixtures' seed and returns a context bound to it.
+// fixtureDB opens a database (testdb: SQLite by default) with the fixtures' seed and returns a context bound to it.
 func fixtureDB(t *testing.T) context.Context {
 	t.Helper()
-	conn, err := db.Open(db.Config{URL: "sqlite://" + filepath.Join(t.TempDir(), "tables.sqlite")}, sqlite.Driver)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
+	conn := testdb.Open(t)
 	ctx := conn.Context(context.Background())
 	exec := func(statement string, args ...any) {
 		t.Helper()
@@ -47,8 +97,8 @@ func fixtureDB(t *testing.T) context.Context {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
-	for _, statement := range fixtureSchema {
-		exec(statement)
+	if err := createFixtureTables(ctx); err != nil {
+		t.Fatal(err)
 	}
 	for _, user := range [][2]string{{"Ada", "ada@example.com"}, {"Bob", "bob@example.com"}} {
 		exec(`insert into users (name, email, password, created_at, updated_at) values (?, ?, 'x', ?, ?)`, user[0], user[1], fixtureNow, fixtureNow)

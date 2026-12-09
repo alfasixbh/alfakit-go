@@ -84,6 +84,7 @@ func (m *MakeResource) run(ctx context.Context, c *console.Console) error {
 	if m.softDeletes {
 		data.SourceChain = ".\n\tSoftDeletes()"
 	}
+	relatedCasts := ""
 	if m.generate {
 		info, found, err := inspect(ctx, table)
 		if err != nil {
@@ -105,7 +106,8 @@ func (m *MakeResource) run(ctx context.Context, c *console.Console) error {
 		data.Entries = lines(mapColumns(entryColumns(info), entry), 2)
 		data.SourceChain = sourceChain(info)
 		data.Title = info.titleAttribute()
-		data.TableChain = tableChain(info.softDeletes())
+		data.TableChain = generatedTableChain(info)
+		relatedCasts = castChain(info, ".")
 	}
 	if parent != nil {
 		parentType := a.resourceType(files, *parent)
@@ -120,7 +122,7 @@ func (m *MakeResource) run(ctx context.Context, c *console.Console) error {
 	}
 	if parent != nil {
 		parentType := a.resourceType(a.goFiles(dirOf(file)), *parent)
-		call := fmt.Sprintf("HasMany(%q, alfakit.NewTableSource(%q), %q)", table, table, parent.snake+"_id")
+		call := fmt.Sprintf("HasMany(%q, alfakit.NewTableSource(%q)%s, %q)", table, table, relatedCasts, parent.snake+"_id")
 		if err := a.addToSource(dirOf(file), parentType, call, fmt.Sprintf("HasMany(%q", table)); err != nil {
 			return err
 		}
@@ -137,6 +139,19 @@ type resourceData struct {
 	SourceChain, Fields, Columns, Entries, TableChain              string
 	View, Parent                                                   bool
 	ParentLabel, ParentSlug                                        string
+}
+
+// generatedTableChain is what a table generated from the database declares after its
+// columns: its filters (relationships, booleans, trashed) and bulk actions.
+func generatedTableChain(info tableInfo) string {
+	chain := tableChain(info.softDeletes())
+	found := filters(info, info.softDeletes())
+	if !info.softDeletes() && len(found) > 0 {
+		chain = ".\n\t\tFilters(\n" + lines(found, 3) + "\n\t\t)" + chain
+	} else if len(found) > 1 {
+		chain = strings.Replace(chain, ".\n\t\tFilters(alfakit.NewTrashedFilter())", ".\n\t\tFilters(\n"+lines(found, 3)+"\n\t\t)", 1)
+	}
+	return chain
 }
 
 // tableChain is what a generated table declares after its columns.
@@ -435,7 +450,9 @@ func (m *MakeRelationManager) run(ctx context.Context, c *console.Console) error
 	if err != nil {
 		return err
 	}
+	relatedCasts := ""
 	if found {
+		relatedCasts = castChain(info, ".")
 		info.columns = without(info.columns, foreignKey)
 		data.Fields = lines(mapColumns(formColumns(info), field), 4)
 		data.Columns = lines(mapColumns(tableColumns(info), tableColumn), 4)
@@ -459,7 +476,7 @@ func (m *MakeRelationManager) run(ctx context.Context, c *console.Console) error
 	if !data.Relations {
 		c.Warnf("%s already has a Relations method: add %s() to the managers it returns.", ownerType, fn)
 	}
-	call := fmt.Sprintf("HasMany(%q, alfakit.NewTableSource(%q), %q)", relationship, table, foreignKey)
+	call := fmt.Sprintf("HasMany(%q, alfakit.NewTableSource(%q)%s, %q)", relationship, table, relatedCasts, foreignKey)
 	if err := a.addToSource(dir, ownerType, call, fmt.Sprintf("HasMany(%q", relationship)); err != nil {
 		return err
 	}

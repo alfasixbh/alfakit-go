@@ -79,3 +79,43 @@ func TestNames(t *testing.T) {
 		t.Error("kindOf")
 	}
 }
+
+func TestDefaultLiterals(t *testing.T) {
+	cases := []struct {
+		raw  string
+		kind kind
+		want string
+	}{
+		{"'draft'", kindString, `"draft"`},
+		{"'it''s'::character varying", kindString, `"it's"`},
+		{"draft", kindString, `"draft"`},
+		{"0", kindBoolean, ""},
+		{"'1'", kindBoolean, "true"},
+		{"true", kindBoolean, "true"},
+		{"(0)", kindInteger, "0"},
+		{"1.50", kindDecimal, "1.5"},
+		{"CURRENT_TIMESTAMP", kindString, ""},
+		{"now()", kindString, ""},
+		{"NULL", kindString, ""},
+		{"''", kindString, ""},
+		{"'2020-01-01'", kindDate, ""},
+		{"'{}'", kindJSON, ""},
+	}
+	for _, c := range cases {
+		if got := defaultLiteral(c.raw, c.kind); got != c.want {
+			t.Errorf("defaultLiteral(%q, %s) = %q, want %q", c.raw, c.kind, got, c.want)
+		}
+	}
+}
+
+func TestPHPNameRules(t *testing.T) {
+	cases := map[string]kind{"email_address": kindEmail, "profile_photo_path": kindImage, "brand_colour": kindColor, "website": kindURL, "password": kindPassword, "title": kindString}
+	for name, want := range cases {
+		if got := kindOf(name, "varchar(255)"); got != want {
+			t.Errorf("kindOf(%q) = %s, want %s", name, got, want)
+		}
+	}
+	if kindOf("metadata", "json") != kindJSON || kindOf("settings", "jsonb") != kindJSON {
+		t.Error("json columns are not JSON")
+	}
+}

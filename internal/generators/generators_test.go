@@ -11,9 +11,10 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/schema"
+
+	"github.com/alfasixbh/alfakit-go/internal/testdb"
 )
 
 // newSkeleton copies testdata/app (a Laravel Go application before AlfaKit: go.mod, the User
@@ -44,16 +45,17 @@ func newSkeleton(t *testing.T) string {
 	return dir
 }
 
-// newClient runs AlfaKit's commands in the application at dir, with an in-memory database.
+// newClient runs AlfaKit's commands in the application at dir, with an in-memory SQLite
+// database (or a scratch database on ALFAKIT_TEST_DATABASE_URL's server, see testdb).
 func newClient(t *testing.T, dir string) *laraveltest.Client {
 	t.Helper()
 	return laraveltest.New(t, laravel.Options{
-		Drivers:  []db.Driver{sqlite.Driver},
+		Drivers:  testdb.Drivers,
 		Packages: []laravel.Package{Package{}},
 	}, laraveltest.Env(map[string]string{
 		"APP_BASE_PATH": dir,
 		"APP_NAME":      "Acme",
-		"DATABASE_URL":  "sqlite::memory:",
+		"DATABASE_URL":  testdb.URL(t, "sqlite::memory:"),
 	}))
 }
 
@@ -198,28 +200,41 @@ func TestMakeResourceGeneratesFromTheTable(t *testing.T) {
 	assertContains(t, "admin/post_resource.go", resource,
 		`var postSource = alfakit.NewTableSource("posts").`,
 		`BelongsTo("category", "categories", "category_id", "name").`,
+		`Cast("is_featured", alfakit.CastBoolean).`,
 		"SoftDeletes()",
 		`func (PostResource) RecordTitleAttribute() string { return "title" }`,
-		`alfakit.NewSelect("category_id").Relationship("category", "name").Searchable(),`,
-		`alfakit.NewTextInput("title").Required(),`,
+		`alfakit.NewSelect("category_id").Relationship("category", "name").Searchable().Preload(),`,
+		`alfakit.NewTextInput("title").MaxLength(255).Required(),`,
 		`alfakit.NewRichEditor("body").ColumnSpanFull(),`,
 		`alfakit.NewTextarea("summary").ColumnSpanFull(),`,
 		`alfakit.NewDatePicker("published_on"),`,
 		`alfakit.NewDateTimePicker("published_at"),`,
 		`alfakit.NewTimePicker("reminder"),`,
-		`alfakit.NewTextInput("views").Integer(),`,
+		`alfakit.NewTextInput("views").Integer().Required().Default(0),`,
 		`alfakit.NewTextInput("price").Numeric(),`,
 		`alfakit.NewToggle("is_featured"),`,
-		`alfakit.NewTextInput("contact_email").Email(),`,
-		`alfakit.NewTextInput("website_url").URL(),`,
+		`alfakit.NewTextInput("contact_email").Email().MaxLength(255),`,
+		`alfakit.NewTextInput("website_url").URL().MaxLength(255),`,
+		`alfakit.NewFileUpload("cover_image").Image(),`,
 		`alfakit.NewColorPicker("accent_color"),`,
-		`alfakit.NewTextColumn("category.name").Label("Category").Sortable(),`,
+		`alfakit.NewTextColumn("category.name").Label("Category").Searchable().Sortable(),`,
+		`alfakit.NewTextColumn("title").Searchable().Sortable(),`,
+		`alfakit.NewTextColumn("contact_email").Searchable(),`,
 		`alfakit.NewIconColumn("is_featured").Boolean(),`,
 		`alfakit.NewImageColumn("cover_image"),`,
-		`Filters(alfakit.NewTrashedFilter())`,
+		`alfakit.NewSelectFilter("category_id").Relationship("category").Searchable().Preload(),`,
+		`alfakit.NewTernaryFilter("is_featured"),`,
+		`alfakit.NewTrashedFilter(),`,
 		`func (PostResource) Infolist(s *alfakit.Scope) *alfakit.Infolist {`,
 		`alfakit.NewTextEntry("body").HTML().ColumnSpanFull(),`,
 	)
+	// SQLite stores JSON as text, so only the other databases' `json` reads as a key-value.
+	if testdb.Server() == "" {
+		assertContains(t, "admin/post_resource.go", resource, `alfakit.NewTextarea("metadata").ColumnSpanFull(),`)
+	} else {
+		assertContains(t, "admin/post_resource.go", resource, `alfakit.NewKeyValue("metadata").ColumnSpanFull(),`,
+			`Cast("metadata", alfakit.CastJSON).`, `alfakit.NewKeyValueEntry("metadata").ColumnSpanFull(),`)
+	}
 	if strings.Contains(resource, `"deleted_at"`) || strings.Contains(resource, `NewTextInput("id")`) {
 		t.Errorf("the resource has deleted_at or id fields:\n%s", resource)
 	}
@@ -271,7 +286,7 @@ func TestNestedResourceAndRelationManager(t *testing.T) {
 	assertContains(t, "the manager", manager,
 		"func postCommentsRelationManager() *alfakit.RelationManager {",
 		`alfakit.NewRelationManager("comments").ModelLabels("comment", "comments")`,
-		`alfakit.NewTextInput("author_name").Required(),`,
+		`alfakit.NewTextInput("author_name").MaxLength(255).Required(),`,
 		"func (PostResource) Relations() []*alfakit.RelationManager {")
 	if strings.Contains(manager, `"post_id"`) {
 		t.Errorf("the manager has the foreign key as a field:\n%s", manager)
