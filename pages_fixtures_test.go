@@ -23,5 +23,5 @@ func TestCreatePageFormBlock(t *testing.T) {
 	got := form.Block(scope, form.DefaultState(scope), nil)
 
 	assertJSON(t, "form block", without(got, "actions"), without(want, "actions"))
-	assertJSON(t, "submit action", formActions("create", "Create", "x")[0], without(want["actions"].([]any)[0].(map[string]any), "hasModal"))
+	assertJSON(t, "submit action", formActions(scope, "create", "Create", "x")[0], without(want["actions"].([]any)[0].(map[string]any), "hasModal"))
 }

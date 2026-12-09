@@ -14,7 +14,10 @@ which cases are skipped and why.
 | `tables/TextColumn.json`, `tables/TableState.json` | Rust repo commit `280eac2` | `tables_fixtures_test.go` |
 | `actions/` | Rust repo commit `af6bbb1` | `actions_fixtures_test.go` |
 | `pages/` | Rust repo commit `af6bbb1` | `pages_fixtures_test.go` |
-| `endpoints/` | Rust repo **working tree** on 2026-12-08 (not yet committed there) | `playground/tests/feature/fixtures_test.go` (token statuses, delete modal, create errors); the rest of `internal.actions.execute.json` and `auth.logout.json` are the reference for `panel_test.go` |
+| `panel/` | Rust repo commit `894e840` | `panel_fixtures_test.go` (`Panel.json` shared props, navigation, menu items, themes, `translations.json`) |
+| `pages/Login.json`, `Register.json`, `RequestPasswordReset.json`, `ResetPassword.json`, `EditProfile.json`, `EmailVerificationPrompt.json`, `Dashboard.json`, `Page.json` | Rust repo commit `894e840` | `panel_fixtures_test.go`; `Login`, `Register`, `RequestPasswordReset`, `ResetPassword`, `EmailVerificationPrompt` and `Dashboard` also `playground/tests/feature/panel_config_test.go` |
+| `endpoints/internal.global-search.json`, `internal.command-palette.json`, `internal.locale.json` | Rust repo commit `894e840` | `playground/tests/feature/panel_config_test.go` |
+| `endpoints/` (the rest) | Rust repo **working tree** on 2026-12-08 (not yet committed there) | `playground/tests/feature/fixtures_test.go` (token statuses, delete modal, create errors); the rest of `internal.actions.execute.json` and `auth.logout.json` are the reference for `panel_test.go` |
 
 Tests compare parsed JSON (key order and number types do not matter). When a fixture and
 the TypeScript types disagree, the fixture wins.

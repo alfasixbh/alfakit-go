@@ -25,6 +25,8 @@ type PanelUser struct {
 	Name   string
 	Email  string
 	Avatar string
+	// PreferredLocale is the user's language (PHP's HasLocalePreference), or "".
+	PreferredLocale string
 }
 
 // KeyString is the user's key as the context token stores it.
@@ -49,7 +51,8 @@ type Scope struct {
 	// Request is the HTTP request, or nil outside one (tests).
 	Request *web.Request
 
-	shared *scopeShared
+	translator Translator
+	shared     *scopeShared
 }
 
 // scopeShared is what copies of a scope share: the resource's data source (for relationship
@@ -123,6 +126,21 @@ func (s *Scope) relationOptions(relation, titleAttribute string) []Option {
 	s.shared.options[key] = options
 	return options
 }
+
+// WithTranslator returns a copy of the scope that translates into the translator's language.
+func (s *Scope) WithTranslator(t Translator) *Scope {
+	c := *s
+	c.translator = t
+	return &c
+}
+
+// Translator translates AlfaKit's strings into the request's language (English outside a
+// request).
+func (s *Scope) Translator() Translator { return s.translator }
+
+// T is one of AlfaKit's strings in the request's language, with `:placeholders` replaced
+// from name/value pairs: `s.T("panel.resources.create.title", "label", "post")`.
+func (s *Scope) T(key string, replace ...string) string { return s.translator.T(key, replace...) }
 
 // WithOperation returns a copy of the scope for an operation.
 func (s *Scope) WithOperation(operation Operation) *Scope {
