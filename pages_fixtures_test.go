@@ -33,6 +33,12 @@ func TestViewPageEditAction(t *testing.T) {
 	page := c["response"].(map[string]any)["body"].(map[string]any)["props"].(map[string]any)["page"].(map[string]any)
 	want := page["headerActions"].([]any)[0]
 	record := NewRecord(int64(1), map[string]any{"id": int64(1), "title": "Hello world"})
-	action := NewEditAction(func(r *Record) string { return "http://localhost/admin/posts/" + r.KeyString() + "/edit" })
-	assertJSON(t, "edit header action", action.ToSchema(record, NewScope("admin", PanelUser{})), want)
+	owner := &ActionOwner{ModelLabel: "post", RecordTitleAttribute: "title", PageRecord: int64(1), URL: func(page string, r *Record) string {
+		if page == "edit" && r != nil {
+			return "http://localhost/admin/posts/" + r.KeyString() + "/edit"
+		}
+		return ""
+	}}
+	context := NewActionContext(NewScope("admin", PanelUser{})).WithOwner(owner).WithRecord(record)
+	assertJSON(t, "edit header action", NewEditAction().ToSchema(context), want)
 }

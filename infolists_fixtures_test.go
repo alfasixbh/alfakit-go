@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode"
 )
 
 // fixtureOrderJSON is order 1 of the infolist fixtures (`generate.php` seed) as a data
@@ -132,17 +131,6 @@ func itemText(item EntryItem) string {
 func recordText(item EntryItem, path string) string {
 	text, _ := scalarText(recordState(item.Record.Attributes, path))
 	return text
-}
-
-// headline is Str::headline() for the simple words the fixtures use.
-func headline(text string) string {
-	var words []string
-	for word := range strings.FieldsFuncSeq(text, func(r rune) bool { return r == '_' || r == '-' || r == ' ' }) {
-		runes := []rune(word)
-		runes[0] = unicode.ToUpper(runes[0])
-		words = append(words, string(runes))
-	}
-	return strings.Join(words, " ")
 }
 
 // Cases not built, and why.

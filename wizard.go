@@ -136,10 +136,10 @@ func (c *Wizard) ToSchema(ctx *SchemaContext) Map {
 		if !customised {
 			return nil
 		}
-		if !action.IsVisible(s.Record, s) {
+		if !action.IsVisible(NewActionContext(s).WithRecord(s.Record)) {
 			return false
 		}
-		m := action.ToSchema(nil, s)
+		m := action.ToSchema(NewActionContext(s))
 		if _, ok := m["outlined"]; outlined && !ok {
 			m["outlined"] = true
 		}
@@ -158,8 +158,8 @@ func (c *Wizard) ToSchema(ctx *SchemaContext) Map {
 		"completedIcon":            resolveIconOrNil(c.completedIcon),
 		"persistStepInQueryString": nilIfEmpty(c.persistStepInQueryString),
 	}
-	if c.submitAction != nil && c.submitAction.IsVisible(s.Record, s) {
-		props["submitAction"] = c.submitAction.ToSchema(nil, s)
+	if c.submitAction != nil && c.submitAction.IsVisible(NewActionContext(s).WithRecord(s.Record)) {
+		props["submitAction"] = c.submitAction.ToSchema(NewActionContext(s))
 	}
 	if len(c.steps) > 0 {
 		props["schema"] = steps

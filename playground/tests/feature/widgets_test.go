@@ -235,7 +235,7 @@ func TestRelationManagerActions(t *testing.T) {
 	client, _ := panel(t)
 	withCommentsAndTags(t, client)
 	edit := token(t, client, "/admin/posts/1/edit")
-	// Actions answer by going back to the page they came from.
+	// JSON requests get the action's result; Inertia visits go back to the page.
 	json := jsonClient(client.From("/admin/posts/1/edit"))
 	action := func(body map[string]any) map[string]any {
 		body["token"] = edit
@@ -263,7 +263,7 @@ func TestRelationManagerActions(t *testing.T) {
 		AssertJSONPath("heading", "Edit First!").AssertJSONPath("form.state.body", "First!").AssertJSONPath("record", 1)
 	json.Get(modal(url.Values{"component": {"relationManager:comments"}, "action": {"edit"}, "record": {"3"}})).AssertNotFound()
 	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:comments", "action": "edit", "record": 1, "data": map[string]any{"body": "Edited", "post_id": 2}})).
-		AssertRedirect("/admin/posts/1/edit")
+		AssertOK()
 	client.AssertDatabaseHas("comments", db.Values{"id": 1, "body": "Edited", "post_id": 1})
 
 	// Delete: a confirmation; another post's comment is not found.
@@ -273,32 +273,33 @@ func TestRelationManagerActions(t *testing.T) {
 		AssertJSONPath("submitLabel", "Delete")
 	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:comments", "action": "delete", "record": 3})).AssertNotFound()
 	client.AssertDatabaseHas("comments", db.Values{"id": 3})
-	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:comments", "action": "delete", "record": 2})).AssertRedirect("/admin/posts/1/edit")
+	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:comments", "action": "delete", "record": 2})).AssertOK()
 	client.AssertDatabaseMissing("comments", db.Values{"id": 2})
 
-	// Attach: only tags not attached yet are offered; attaching twice keeps one link.
+	// Attach: only tags not attached yet are offered; an attached tag is no longer offered,
+	// so attaching it again is refused (422) and one link stays.
 	json.Get(modal(url.Values{"component": {"relationManager:tags"}, "action": {"attach"}})).AssertOK().
 		AssertJSONPath("form.components.0.options", []any{map[string]any{"value": "3", "label": "laravel"}, map[string]any{"value": "1", "label": "php"}})
 	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "attach", "data": map[string]any{}})).
 		AssertUnprocessable().AssertJSONPath("errors.recordId.0", "The tag field is required.")
-	for range 2 {
-		json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "attach", "data": map[string]any{"recordId": "1"}})).
-			AssertRedirect("/admin/posts/1/edit")
-	}
+	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "attach", "data": map[string]any{"recordId": "1"}})).
+		AssertOK()
+	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "attach", "data": map[string]any{"recordId": "1"}})).
+		AssertUnprocessable()
 	count, err := db.Table("post_tag").WhereEq("post_id", 1).WhereEq("tag_id", 1).Count(client.Context())
 	if err != nil || count != 1 {
 		t.Errorf("links after attaching twice: %d %v", count, err)
 	}
-	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "attach", "data": map[string]any{"recordId": "99"}})).AssertNotFound()
+	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "attach", "data": map[string]any{"recordId": "99"}})).AssertUnprocessable()
 
 	// Create through a belongs-to-many: a tag linked to the post.
 	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "create", "data": map[string]any{"name": "fresh"}})).
-		AssertRedirect("/admin/posts/1/edit")
+		AssertOK()
 	client.AssertDatabaseHas("post_tag", db.Values{"post_id": 1, "tag_id": 4})
 
 	// Detach: the tag stays.
 	json.PostJSON("/admin/_alfakit/actions", action(map[string]any{"component": "relationManager:tags", "action": "detach", "record": "1"})).
-		AssertRedirect("/admin/posts/1/edit")
+		AssertOK()
 	client.AssertDatabaseMissing("post_tag", db.Values{"post_id": 1, "tag_id": 1})
 	client.AssertDatabaseHas("tags", db.Values{"id": 1})
 
@@ -348,12 +349,12 @@ func TestNestedResources(t *testing.T) {
 	client.AssertDatabaseHas("comments", db.Values{"id": 4, "body": "Nested, edited", "post_id": 1})
 
 	// Row actions: another parent's comment is not found, the parent's is deleted.
-	json.Get("/admin/_alfakit/actions/modal?"+url.Values{"token": {list}, "action": {"delete"}, "record": {"1"}}.Encode()).AssertOK().
+	json.Get("/admin/_alfakit/actions/modal?"+url.Values{"token": {list}, "component": {"table"}, "action": {"delete"}, "record": {"1"}}.Encode()).AssertOK().
 		AssertJSONPath("heading", "Delete First!")
-	json.Get("/admin/_alfakit/actions/modal?" + url.Values{"token": {list}, "action": {"delete"}, "record": {"3"}}.Encode()).AssertNotFound()
-	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": list, "action": "delete", "record": "3"}).AssertNotFound()
+	json.Get("/admin/_alfakit/actions/modal?" + url.Values{"token": {list}, "component": {"table"}, "action": {"delete"}, "record": {"3"}}.Encode()).AssertNotFound()
+	json.PostJSON("/admin/_alfakit/actions", map[string]any{"token": list, "component": "table", "action": "delete", "record": "3"}).AssertNotFound()
 	client.AssertDatabaseHas("comments", db.Values{"id": 3})
-	jsonClient(client.From("/admin/posts/1/comments")).PostJSON("/admin/_alfakit/actions", map[string]any{"token": list, "action": "delete", "record": "1"}).
+	visit(t, client.From("/admin/posts/1/comments").WithoutRedirects(), "/admin/_alfakit/actions", map[string]any{"token": list, "component": "table", "action": "delete", "record": "1"}).
 		AssertRedirect("/admin/posts/1/comments")
 	client.AssertDatabaseMissing("comments", db.Values{"id": 1})
 }

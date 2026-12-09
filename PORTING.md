@@ -27,17 +27,28 @@ idiomatic Go.
     colours), `icons.go` (Heroicon and alias resolution).
   - tables: `table.go`, `table_state.go`, `text_column.go` (also the `Column` interface);
     data: `source.go` (`DataSource`, `ListQuery`, `Constraint`), `table_source.go`.
-  - actions: `action.go` (`Action`, `Modal`, Create/Edit/Delete).
+  - actions: `action.go` (`Action`, `Modal`, every builder), `action_group.go` (`ActionItem`,
+    `ActionGroup`, `ActionSchemas`, `FindAction` for `parent>child` paths), `action_context.go`
+    (`ActionContext`, `ActionOwner`, `Relationship`), `action_run.go` (`ExecuteAction`:
+    authorisation, password confirmation, rate limiting, validation, hooks, redirects,
+    downloads, `ReplaceMountedAction`), `action_modal.go` (`ActionModal`), `action_text.go`
+    (headlines, the translation keys of action texts), `actions_prebuilt.go`
+    (Create/Edit/View/Delete/ForceDelete/Restore/Replicate, the bulk ones,
+    Associate/Dissociate/Attach/Detach).
+  - notifications: `notification.go` (`Notification`, the flash), `notification_action.go`,
+    `notification_database.go` (the `notifications` table, the bell's endpoints).
   - widgets: `widget.go` (`Widget`, grids, lazy loads and polls), `stats_overview_widget.go`,
     `chart_widget.go`, `table_widget.go`, `custom_widget.go`; `dashboard.go` (the dashboard
     page, its filters, list header/footer widgets).
   - relations: `related_source.go` (`TableSource.HasMany`/`BelongsToMany`, `RelatedSource`),
-    `relation_manager.go` (managers on edit pages, their actions and modals), `nested.go`
+    `relation_manager.go` (managers on edit pages; their actions are the prebuilt ones with the
+    manager as `ActionOwner`), `nested.go`
     (resources under a parent record).
   - panel and HTTP: `resource.go`, `panel.go` (every panel option and the shared `alfakit`
     prop), `routes.go` (routes, the panel's Inertia and auth middleware), `pages.go`
-    (list/create/edit), `endpoints.go` (`_alfakit/actions`, `_alfakit/actions/modal`,
-    logout), `token.go`.
+    (list/create/edit/view), `endpoints.go` (`_alfakit/actions`, `_alfakit/actions/modal`,
+    `_alfakit/actions/download/{id}`, logout), `query.go` (PHP's bracket query syntax),
+    `token.go`.
   - panel configuration: `theme.go` (themes, fonts, colours), `navigation.go` (items, groups,
     user menu items), `custom_page.go` (the `Page` interface and the Dashboard),
     `panel_pages.go` (their routes and header actions), `panel_endpoints.go` (language
@@ -180,10 +191,10 @@ cases you skip with the reason.
   wizard step hooks and the `halted` answer are not ported.
 - View page: no relation managers, sub-navigation or presence; infolist relationship
   aggregates (counts, sums) are not ported.
-- Tables: the page option `"all"`, filters, bulk actions, tabs, selection scope, cursor
+- Tables: the page option `"all"`, filters, tabs, selection scope, cursor
   pagination and JSON-path columns (`meta.color`) are not ported.
 - Relationship selects load every option, on the page and again when validating a submit.
-- The panel prop (`alfakit`): tenancy, MFA, database notifications, plugins, render hooks
+- The panel prop (`alfakit`): tenancy, MFA, plugins, render hooks
   other than the credit footer, SPA prefetch, the dashboard's widgets and its saved layout,
   and the command palette's custom commands and recent records are not ported (the skipped
   cases are listed in `panel_fixtures_test.go`). Once-prop keys hash with SHA-256 where PHP
@@ -199,6 +210,24 @@ cases you skip with the reason.
   that enables them. The reset link is `/{panel}/password-reset/reset/{token}?email=`.
 - MFA (TOTP, email codes, recovery codes) is not ported: Laravel Go has no one-time codes.
 - An action posted with `data: []` (PHP's empty form state) reads as an empty form.
+- Actions: an unknown action's 404 message has no page class (`Action [x] could not be
+  resolved for component [page].`; PHP adds `on [App\…\Page]`). Row and bulk actions need
+  `component: "table"`, as in PHP.
+- Rate limiting uses Laravel Go's token bucket, not PHP's fixed window: with more than one
+  attempt a window the "wait N seconds" can differ.
+- Downloads are kept in the cache under a random 40-hex id and served once from
+  `_alfakit/actions/download/{id}?name=…`, not from PHP's signed URL.
+- "Back" after an action follows the Referer only on the app's host (else the panel root);
+  `SuccessRedirectURL` keeps external http(s) URLs as PHP does.
+- Prebuilt action texts are translation keys resolved with the scope's translator when an
+  action is serialised or run (`action_text.go`); texts set through the API are shown as given.
+- Relation managers use the prebuilt actions; attaching a record that is already attached is
+  refused (422) because the select only offers records not attached yet.
+- `SanitizeURL` also decodes numeric references without a semicolon (`&#0000058`), which
+  browsers do and PHP's `html_entity_decode()` does not: stricter than PHP.
+- Not ported: wizards in action modals (`Action::steps()`), undo tokens, `databaseTransaction`, schema-component
+  modal content, modal lifecycle hooks, gate ability strings, broadcast notifications,
+  Export/Import/History/Impersonate/LocaleSwitcher actions; the Select-modal relation cases.
 - Validation messages name nested items by their parent (`The selected tags is invalid.`),
   where PHP names the item path.
 

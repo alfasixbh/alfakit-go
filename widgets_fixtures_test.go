@@ -221,7 +221,7 @@ func TestChartEmptyStatesMatchPHP(t *testing.T) {
 		EmptyStateHeading("No orders").EmptyStateDescription("Orders will show here.").EmptyStateIcon("chart-line").
 		AssistiveContent("never sent when empty").
 		EmptyStateActions(NewAction("import").Label("Import orders").URL("/admin/import"),
-			NewAction("hiddenOne").VisibleWhen(func(*Record, *Scope) bool { return false })).
+			NewAction("hiddenOne").VisibleWhen(func(*ActionContext) bool { return false })).
 		Data(none)
 	assertJSON(t, "full", schemaOf(t, empty, emptyContext()), widgetJSON(t, "chart-widget", "empty_state_full"))
 
@@ -263,7 +263,7 @@ func formFiltersChart(deferred bool) *ChartWidget {
 	if deferred {
 		chart.DeferredFilters().
 			FiltersApplyAction(func(a *Action) *Action { return a.Label("Update chart").Icon("refresh-cw") }).
-			FiltersResetAction(func(a *Action) *Action { return a.VisibleWhen(func(*Record, *Scope) bool { return false }) })
+			FiltersResetAction(func(a *Action) *Action { return a.VisibleWhen(func(*ActionContext) bool { return false }) })
 	}
 	return chart
 }

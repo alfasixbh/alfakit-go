@@ -2,12 +2,10 @@ package alfakit
 
 import (
 	"context"
-	"net/http"
 	"slices"
 	"strings"
 
 	"go.laravel.com/db"
-	"go.laravel.com/web"
 )
 
 // RelationKind is the kind of a [Relation].
@@ -40,8 +38,13 @@ type Relation struct {
 }
 
 // HasMany declares a has-many relationship: `comments` → the `comments` table by `post_id`.
-func (t *TableSource) HasMany(name string, related *TableSource, foreignKey string) *TableSource {
-	t.relations = append(t.relations, Relation{Kind: RelationHasMany, Name: name, Related: related, ForeignKey: foreignKey})
+// titleColumn (optional) names a related record in Associate's select.
+func (t *TableSource) HasMany(name string, related *TableSource, foreignKey string, titleColumn ...string) *TableSource {
+	relation := Relation{Kind: RelationHasMany, Name: name, Related: related, ForeignKey: foreignKey}
+	if len(titleColumn) > 0 {
+		relation.TitleColumn = titleColumn[0]
+	}
+	t.relations = append(t.relations, relation)
 	return t
 }
 
@@ -63,6 +66,85 @@ func (t *TableSource) Related(relation string, parent any) DataSource {
 	for _, candidate := range t.relations {
 		if candidate.Name == relation {
 			return &RelatedSource{relation: candidate, parent: parent}
+		}
+	}
+	return nil
+}
+
+var _ RelationshipSource = (*TableSource)(nil)
+
+// related is a declared relationship's records of a parent, or a 400 for an undeclared one.
+func (t *TableSource) related(relation string, parent any) (*RelatedSource, error) {
+	related, ok := t.Related(relation, parent).(*RelatedSource)
+	if !ok {
+		return nil, badRequest()
+	}
+	return related, nil
+}
+
+// Associate links existing records to the parent through a has-many relationship (their
+// foreign key set). The prebuilt Associate and Create actions call it.
+func (t *TableSource) Associate(ctx context.Context, relation string, parent any, related []any) error {
+	source, err := t.related(relation, parent)
+	if err != nil {
+		return err
+	}
+	if source.relation.Kind != RelationHasMany {
+		return ErrNotSupported
+	}
+	for _, key := range related {
+		if err := source.relation.Related.Update(ctx, key, map[string]any{source.relation.ForeignKey: parent}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Dissociate unlinks the parent's records of a has-many relationship (their foreign key
+// cleared); another parent's records are not found.
+func (t *TableSource) Dissociate(ctx context.Context, relation string, parent any, related []any) error {
+	source, err := t.related(relation, parent)
+	if err != nil {
+		return err
+	}
+	if source.relation.Kind != RelationHasMany {
+		return ErrNotSupported
+	}
+	for _, key := range related {
+		if err := source.mustOwn(ctx, key); err != nil {
+			return err
+		}
+		if err := source.relation.Related.Update(ctx, key, map[string]any{source.relation.ForeignKey: nil}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Attach links existing records to the parent through a belongs-to-many relationship, with
+// pivot values (linking twice keeps one link).
+func (t *TableSource) Attach(ctx context.Context, relation string, parent any, related []any, pivot map[string]any) error {
+	source, err := t.related(relation, parent)
+	if err != nil {
+		return err
+	}
+	for _, key := range related {
+		if err := source.Attach(ctx, key, pivot); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Detach unlinks records from the parent (the records stay).
+func (t *TableSource) Detach(ctx context.Context, relation string, parent any, related []any) error {
+	source, err := t.related(relation, parent)
+	if err != nil {
+		return err
+	}
+	for _, key := range related {
+		if err := source.Detach(ctx, key); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -100,8 +182,6 @@ var (
 	_ AttachingSource = (*RelatedSource)(nil)
 	_ OptionsSource   = (*RelatedSource)(nil)
 )
-
-func notFound() error { return &web.Error{Status: http.StatusNotFound} }
 
 // scope is the condition that keeps a list to the parent's records.
 func (s *RelatedSource) scope() Constraint {
@@ -306,17 +386,27 @@ func (s *RelatedSource) Detach(ctx context.Context, key any) error {
 	return err
 }
 
-// Attachable are the records not attached to the parent yet, by title (at most limit; 0
-// for all).
+// Attachable are the records not linked to the parent yet, by title (at most limit; 0 for
+// all): a belongs-to-many's unattached records, a has-many's records of no or another parent
+// (when the relationship names a title column).
 func (s *RelatedSource) Attachable(ctx context.Context, search string, limit int) ([]Option, error) {
 	rel := s.relation
-	if rel.Kind != RelationBelongsToMany {
+	related := rel.Related
+	if rel.TitleColumn == "" {
 		return []Option{}, nil
 	}
-	related := rel.Related
-	linked := db.Table(rel.PivotTable).Select(rel.RelatedPivotKey).WhereEq(rel.ForeignPivotKey, s.parent)
-	q := related.base(WithoutTrashed).Select(related.column(related.key), related.column(rel.TitleColumn)).
-		WhereNotIn(related.column(related.key), linked).OrderBy(related.column(rel.TitleColumn))
+	var q *db.Query
+	if rel.Kind == RelationBelongsToMany {
+		linked := db.Table(rel.PivotTable).Select(rel.RelatedPivotKey).WhereEq(rel.ForeignPivotKey, s.parent)
+		q = related.base(WithoutTrashed).Select(related.column(related.key), related.column(rel.TitleColumn)).
+			WhereNotIn(related.column(related.key), linked)
+	} else {
+		// A has-many's records of no parent, or of another one (Associate moves them).
+		fk := related.column(rel.ForeignKey)
+		q = related.base(WithoutTrashed).Select(related.column(related.key), related.column(rel.TitleColumn)).
+			WhereGroup(func(group *db.Query) *db.Query { return group.WhereNull(fk).OrWhere(fk, "!=", s.parent) })
+	}
+	q = q.OrderBy(related.column(rel.TitleColumn))
 	if search = strings.TrimSpace(search); search != "" {
 		title := related.column(rel.TitleColumn)
 		q = q.WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {

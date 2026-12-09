@@ -14,7 +14,7 @@ package alfakit
 //	alfakit.NewPanel[models.User]("admin").Page(Reports{})
 //
 // A page may also implement the optional interfaces below (PageHeaded, PageSubheaded,
-// PageLayouted, PageWidthed, PageAuthorizer, HeaderActioned) and the navigation ones
+// PageLayouted, PageWidthed, PageAuthorizer, PageHeaderActioned) and the navigation ones
 // resources share (NavigationLabeled, NavigationIconed, NavigationGrouped, NavigationSorted,
 // NavigationBadged, NavigationParented, NavigationHidden).
 type Page interface {
@@ -54,10 +54,10 @@ type PageAuthorizer interface {
 	CanAccess(s *Scope) bool
 }
 
-// HeaderActioned adds buttons to the page header. Actions with a handler run through the
-// panel's action endpoint.
-type HeaderActioned interface {
-	HeaderActions(s *Scope) []*Action
+// PageHeaderActioned adds buttons to a custom page's header. Actions with a handler run
+// through the panel's action endpoint.
+type PageHeaderActioned interface {
+	HeaderActions(s *Scope) []ActionItem
 }
 
 // NavigationLabeled sets the navigation label (default: a resource's plural label, a page's
@@ -120,8 +120,8 @@ func canAccessPage(page Page, s *Scope) bool {
 	return true
 }
 
-func pageHeaderActions(page Page, s *Scope) []*Action {
-	if actioned, ok := page.(HeaderActioned); ok {
+func pageHeaderActions(page Page, s *Scope) []ActionItem {
+	if actioned, ok := page.(PageHeaderActioned); ok {
 		return actioned.HeaderActions(s)
 	}
 	return nil

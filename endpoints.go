@@ -4,47 +4,128 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
+	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/cache"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 )
 
-// actionRequest is the body of `POST _alfakit/actions`.
-type actionRequest struct {
-	Token     string   `json:"token"`
-	Action    string   `json:"action"`
-	Component string   `json:"component"`
-	Record    any      `json:"record"`
-	Data      formData `json:"data"`
+// The action endpoints (PHP `ActionController`):
+//
+//   - `POST _alfakit/actions` runs an action: page header actions, the create and edit
+//     pages' form buttons, table header, record and bulk actions (`records` / `allRecords`),
+//     nested modal actions (`parent>child`, with the parents' `mountedData`), with the modal
+//     form's `data` and `arguments`. Inertia visits are redirected (with the result in the
+//     next page's flash), JSON requests get `{result}` (or a 422);
+//   - `GET|POST _alfakit/actions/modal` describes an action's modal;
+//   - `GET _alfakit/actions/download/{id}` serves a file a handler sent, once.
+//
+// The context token says which page the request comes from; the request only names the
+// component (`table`), the action path and the records, which are looked up again.
+
+// downloadLifetime is how long a download link works.
+const downloadLifetime = 5 * time.Minute
+
+// actionParams are an action request's parameters, from a JSON body or a query string.
+type actionParams struct {
+	token       string
+	component   string
+	action      string
+	record      any
+	records     []any
+	allRecords  bool
+	bulk        bool
+	data        map[string]any
+	arguments   map[string]any
+	mountedData []map[string]any
+	password    *string
+	tableState  url.Values
 }
 
-// formData is a form's state. A form without fields has PHP's empty array as its state,
-// which the renderers send back as `[]`.
-type formData map[string]any
+// inputTruthy is Laravel's `$request->boolean()`: 1, "1", true, "true", "on", "yes".
+func inputTruthy(value any) bool {
+	switch v := value.(type) {
+	case bool:
+		return v
+	case float64:
+		return v == 1
+	case string:
+		return v == "1" || v == "true" || v == "on" || v == "yes"
+	}
+	return false
+}
 
-func (d *formData) UnmarshalJSON(raw []byte) error {
-	if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 && trimmed[0] == '[' {
-		var list []any
-		if err := json.Unmarshal(trimmed, &list); err != nil {
-			return err
-		}
-		if len(list) > 0 {
-			return errors.New("alfakit: form data is a list")
-		}
-		*d = formData{}
-		return nil
+func inputObject(value any) map[string]any {
+	if object, ok := value.(map[string]any); ok {
+		return object
 	}
-	var values map[string]any
-	if err := json.Unmarshal(raw, &values); err != nil {
-		return err
+	return map[string]any{}
+}
+
+// inputScalar is a record key from the request: text or a number.
+func inputScalar(value any) any {
+	switch value.(type) {
+	case string, float64:
+		if keyString(value) != "" {
+			return value
+		}
 	}
-	*d = values
 	return nil
+}
+
+// tableStateKeys are the table state a request may carry for "select all".
+var tableStateKeys = []string{"search", "sort", "direction", "page", "perPage"}
+
+func paramsFrom(input map[string]any) actionParams {
+	params := actionParams{
+		data:       inputObject(input["data"]),
+		arguments:  inputObject(input["arguments"]),
+		record:     inputScalar(input["record"]),
+		allRecords: inputTruthy(input["allRecords"]),
+		tableState: url.Values{},
+	}
+	params.token, _ = input["token"].(string)
+	params.component, _ = input["component"].(string)
+	params.action, _ = input["action"].(string)
+	_, hasRecords := input["records"]
+	params.bulk = inputTruthy(input["bulk"]) || hasRecords
+	if records, ok := input["records"].([]any); ok {
+		for _, key := range records {
+			if key := inputScalar(key); key != nil {
+				params.records = append(params.records, key)
+			}
+		}
+	}
+	if parents, ok := input["mountedData"].([]any); ok {
+		for _, state := range parents {
+			params.mountedData = append(params.mountedData, inputObject(state))
+		}
+	}
+	if password, ok := input[PasswordConfirmationInput].(string); ok {
+		params.password = &password
+	}
+	// "Select all" sees the table as the page shows it: `tableQuery`, then the request's own.
+	if raw, ok := input["tableQuery"].(string); ok {
+		for key, value := range parseQuery(raw) {
+			if text, ok := value.(string); ok {
+				params.tableState.Set(key, text)
+			}
+		}
+	}
+	for _, key := range tableStateKeys {
+		switch value := input[key].(type) {
+		case string, float64:
+			text, _ := textOf(value)
+			params.tableState.Set(key, text)
+		}
+	}
+	return params
 }
 
 // openContext checks the request's token for this panel and user.
@@ -69,50 +150,477 @@ func (p *Panel) openContext(r *web.Request, token string) (PageContext, PanelUse
 	return c, user, nil
 }
 
-// action is `POST _alfakit/actions`: runs a form's submit or a row action, as an Inertia
-// visit (or a JSON request).
+// resourceOwner is a resource as the owner of its actions: labels, form, page URLs and
+// authorisation. pageRecord is the key of the page's own record, or nil.
+func (p *Panel) resourceOwner(resource Resource, pageRecord any) *ActionOwner {
+	owner := &ActionOwner{
+		ModelLabel:       resource.ModelLabel(),
+		PluralModelLabel: PluralModelLabelOf(resource),
+		Source:           resource.Source(),
+		Form:             resource.Form,
+		Can:              func(ability Ability, s *Scope) bool { return Can(resource, ability, s) },
+		PageRecord:       pageRecord,
+		URL: func(page string, record *Record) string {
+			switch {
+			case page == "index":
+				return p.URL(resource.Slug())
+			case page == "create":
+				return p.URL(resource.Slug() + "/create")
+			case page == "edit" && record != nil:
+				return p.editURL(resource, record)
+			case page == "view" && record != nil && hasViewPage(resource):
+				return p.viewURL(resource, record)
+			}
+			return ""
+		},
+	}
+	if titled, ok := resource.(RecordTitled); ok {
+		owner.RecordTitleAttribute = titled.RecordTitleAttribute()
+	}
+	return owner
+}
+
+// located is the action a request names, the context it runs in, the selected records,
+// and the list the root action came from (to find a `replaceMountedAction` sibling).
+type located struct {
+	chain    []*Action
+	context  *ActionContext
+	records  []*Record
+	siblings []ActionItem
+}
+
+func unresolved(action, component string) *web.Response {
+	if component == "" {
+		component = "page"
+	}
+	return web.Abortf(http.StatusNotFound, "Action [%s] could not be resolved for component [%s].", action, component)
+}
+
+// locate finds the action of a request on the token's page: a custom page's header
+// actions, a relation manager's, a nested resource's or a resource's.
+func (p *Panel) locate(r *web.Request, c PageContext, params actionParams) (*located, *web.Response) {
+	if params.action == "" {
+		return nil, web.Abortf(http.StatusBadRequest, "Missing action name.")
+	}
+	switch {
+	case strings.HasPrefix(c.Page, customPagePrefix):
+		return p.locatePageAction(r, c, params)
+	case strings.HasPrefix(params.component, relationManagerPrefix):
+		return p.locateManagerAction(r, c, params)
+	case c.Parent != nil:
+		n, fail := p.fromContext(r, c)
+		if fail != nil {
+			return nil, fail
+		}
+		return locateOwned(r, c, params, n.scope(p, r), ownedPages{
+			source:  n.source,
+			owner:   n.owner,
+			table:   n.table,
+			headers: func(page string, s *Scope) []ActionItem { return headerActionsOf(n.resource, page, s) },
+		})
+	}
+	req, fail := p.resolve(r, c.Resource)
+	if fail != nil {
+		return nil, fail
+	}
+	resource := req.resource
+	return locateOwned(r, c, params, req.scope, ownedPages{
+		source:  resource.Source(),
+		owner:   func(pageRecord any) *ActionOwner { return p.resourceOwner(resource, pageRecord) },
+		table:   func(s *Scope) *Table { return p.tableFor(resource, s) },
+		headers: func(page string, s *Scope) []ActionItem { return p.headerActionsFor(resource, page, s) },
+	})
+}
+
+// ownedPages are what the actions of a resource's pages (or a nested resource's) are found
+// in: its records, its actions' owner, its table and its pages' header actions.
+type ownedPages struct {
+	source  DataSource
+	owner   func(pageRecord any) *ActionOwner
+	table   func(s *Scope) *Table
+	headers func(page string, s *Scope) []ActionItem
+}
+
+// locateOwned finds a page header action or a table action of a resource's pages.
+func locateOwned(r *web.Request, c PageContext, params actionParams, scope *Scope, pages ownedPages) (*located, *web.Response) {
+	switch c.Page {
+	case "create":
+		scope = scope.WithOperation(OperationCreate)
+	case "edit":
+		scope = scope.WithOperation(OperationEdit)
+	case "view":
+		scope = scope.WithOperation(OperationView)
+	}
+	var pageRecord *Record
+	if keyString(c.Record) != "" {
+		var fail *web.Response
+		if pageRecord, fail = findIn(r, pages.source, c.Record); fail != nil {
+			return nil, fail
+		}
+		scope = scope.WithRecord(pageRecord)
+	}
+
+	found := &located{}
+	switch params.component {
+	case "", "page":
+		var key any
+		if pageRecord != nil {
+			key = pageRecord.Key
+		}
+		found.siblings = pages.headers(c.Page, scope)
+		found.context = NewActionContext(scope).WithOwner(pages.owner(key)).WithRecord(pageRecord)
+	case "table":
+		if c.Page != "list" {
+			return nil, unresolved(params.action, params.component)
+		}
+		table := pages.table(scope)
+		var fail *web.Response
+		if found, fail = locateInTable(r, table, pages.source, scope, params); fail != nil {
+			return nil, fail
+		}
+	default:
+		return nil, unresolved(params.action, params.component)
+	}
+	return found.find(params)
+}
+
+// locateInTable finds a header, record or bulk action of a table whose rows come from
+// source (the records are always looked up there, never trusted from the request).
+func locateInTable(r *web.Request, table *Table, source DataSource, scope *Scope, params actionParams) (*located, *web.Response) {
+	found := &located{context: NewActionContext(scope).WithOwner(table.actionOwner)}
+	switch {
+	case params.bulk:
+		records, err := selectedRecords(r, source, table, scope, params)
+		if err != nil {
+			return nil, web.Fail(err)
+		}
+		found.siblings, found.records = table.bulkActions, records
+	case params.record != nil:
+		record, fail := findIn(r, source, params.record)
+		if fail != nil {
+			return nil, fail
+		}
+		found.siblings = table.recordActions
+		found.context = found.context.WithRecord(record)
+	default:
+		found.siblings = table.headerActions
+	}
+	return found, nil
+}
+
+// find resolves the request's action path among the located siblings.
+func (found *located) find(params actionParams) (*located, *web.Response) {
+	found.chain = FindAction(found.siblings, params.action)
+	if found.chain == nil || (params.component != "" && params.component != "page" && found.chain[0].IsBulk() != params.bulk) {
+		return nil, unresolved(params.action, params.component)
+	}
+	return found, nil
+}
+
+// findIn reads a record by key from a source, or answers 404.
+func findIn(r *web.Request, source DataSource, key any) (*Record, *web.Response) {
+	if keyString(key) == "" {
+		return nil, web.Abort(http.StatusNotFound)
+	}
+	record, err := source.Find(r, key, nil)
+	if err != nil {
+		return nil, web.Fail(err)
+	}
+	if record == nil {
+		return nil, web.Abort(http.StatusNotFound)
+	}
+	return record, nil
+}
+
+// selectedRecords are the rows a bulk action runs on: the posted keys, or every row
+// matching the table's search for "select all". Always read from the table's own data
+// source (a relation manager's: the parent's related records only).
+func selectedRecords(r *web.Request, source DataSource, table *Table, s *Scope, params actionParams) ([]*Record, error) {
+	if params.allRecords {
+		query := table.Query(TableStateFrom(params.tableState), s)
+		total, err := source.Count(r, query)
+		if err != nil {
+			return nil, err
+		}
+		query.Page, query.PerPage = 1, max(total, 1)
+		return source.List(r, query)
+	}
+	var records []*Record
+	for _, key := range params.records {
+		record, err := source.Find(r, key, nil)
+		if err != nil {
+			return nil, err
+		}
+		if record != nil {
+			records = append(records, record)
+		}
+	}
+	return records, nil
+}
+
+// wantsJSON reports whether the request wants JSON rather than an Inertia visit.
+func wantsJSON(r *web.Request) bool {
+	return r.Header.Get("X-Inertia") == "" && strings.Contains(r.Header.Get("Accept"), "json")
+}
+
+// action is `POST _alfakit/actions`.
 func (p *Panel) action(r *web.Request) *web.Response {
-	body, err := r.JSON[actionRequest]()
+	input, err := r.JSON[map[string]any]()
 	if err != nil {
 		return web.Abort(http.StatusBadRequest)
 	}
-	c, user, fail := p.openContext(r, body.Token)
+	params := paramsFrom(input)
+	c, user, fail := p.openContext(r, params.token)
 	if fail != nil {
 		return fail
 	}
-	if body.Action == "" {
-		return web.Abort(http.StatusBadRequest)
-	}
-	data := map[string]any(body.Data)
-	if data == nil {
-		data = map[string]any{}
-	}
 	switch {
 	case isGuestPage(c.Page) || c.Page == pageProfile || c.Page == pageEmailVerification:
-		return p.authAction(r, c.Page, body.Action, data)
+		return p.authAction(r, c.Page, params.action, params.data)
 	case p.users.current(r) == nil:
 		return web.Abort(http.StatusUnauthorized)
-	case strings.HasPrefix(c.Page, customPagePrefix):
-		return p.pageAction(r, c, body.Action, data)
 	case c.Page == pageDashboard:
-		return p.dashboardAction(r, body.Action, data)
-	case strings.HasPrefix(body.Component, relationManagerPrefix):
-		return p.relationManagerAction(r, c, user, body)
-	case c.Parent != nil:
-		return p.nestedAction(r, c, body)
-	case strings.HasPrefix(body.Component, "widget:"):
+		return p.dashboardAction(r, params.action, params.data)
+	case strings.HasPrefix(params.component, "widget:"):
 		// Actions inside widgets (table widget rows, a chart's empty state) are not served
 		// yet: never run a resource's action for them.
 		return web.Abort(http.StatusNotFound)
 	}
+	if params.component == "" || params.component == "page" {
+		if (c.Page == "create" && params.action == "create") || (c.Page == "edit" && params.action == "save") {
+			if c.Parent != nil {
+				return p.nestedForm(r, c, params)
+			}
+			return p.pageForm(r, c, params)
+		}
+	}
+	found, fail := p.locate(r, c, params)
+	if fail != nil {
+		return fail
+	}
+	action := found.chain[len(found.chain)-1]
+	if action.IsLink(found.context) {
+		return web.Abortf(http.StatusBadRequest, "The [%s] action opens a URL and cannot be executed.", action.Name())
+	}
+
+	notifications := &Notifications{}
+	env := RunEnv{
+		Request:       r,
+		RateLimitKey:  p.id + "|" + c.Resource + "|" + c.Page + "|user:" + user.KeyString(),
+		Notifications: notifications,
+	}
+	outcome, err := ExecuteAction(found.chain, found.context, RunRequest{
+		Data: params.data, Arguments: params.arguments, Password: params.password,
+		MountedData: params.mountedData, Records: found.records,
+	}, env)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if outcome.Status == RunInvalid {
+		return web.InvalidErrors(outcome.Errors)
+	}
+
+	if wantsJSON(r) {
+		notifications.Flash(r)
+		if outcome.Download != nil {
+			return fileResponse(outcome.Download)
+		}
+		return web.JSON(Map{"result": outcome.Result})
+	}
+
+	download := ""
+	if outcome.Download != nil {
+		if download, err = p.storeDownload(r, user, outcome.Download); err != nil {
+			return web.Fail(err)
+		}
+	}
+	var replace Map
+	if !outcome.RedirectsItself {
+		replace = replacementOf(found, outcome)
+	}
+	notifications.Flash(r)
+	inertia.Flash(r, "alfakitAction", outcome.ActionFlash(replace, download))
+	if redirect := safeURL(outcome.Redirect); redirect != "" {
+		return web.Redirect(redirect)
+	}
+	return back(r, p.URL(""))
+}
+
+// back goes to the page the request came from when it is on this application's host,
+// otherwise to fallback: a forged Referer cannot send the user elsewhere.
+func back(r *web.Request, fallback string) *web.Response {
+	for _, candidate := range []string{r.Header.Get("Referer"), previousURL(r)} {
+		if sameHost(r, candidate) {
+			return web.Redirect(candidate)
+		}
+	}
+	return web.Redirect(fallback)
+}
+
+func previousURL(r *web.Request) string {
+	if r.HasSession() {
+		return r.Session().PreviousURL()
+	}
+	return ""
+}
+
+// sameHost reports whether a URL is a path on this application or an absolute URL on its
+// host.
+func sameHost(r *web.Request, location string) bool {
+	if location == "" || strings.HasPrefix(location, "//") || strings.HasPrefix(location, `/\`) {
+		return false
+	}
+	u, err := url.Parse(location)
+	if err != nil {
+		return false
+	}
+	if u.Scheme == "" && u.Host == "" {
+		return strings.HasPrefix(location, "/")
+	}
+	return (u.Scheme == "http" || u.Scheme == "https") && strings.EqualFold(u.Host, r.Host)
+}
+
+// replacementOf is the `replaceMountedAction()` sibling that opens next, if the user may
+// use it.
+func replacementOf(found *located, outcome *RunOutcome) Map {
+	if outcome.replace == nil {
+		return nil
+	}
+	var path []string
+	for _, parent := range found.chain[:len(found.chain)-1] {
+		path = append(path, parent.name)
+	}
+	path = append(path, outcome.replace.name)
+	chain := FindAction(found.siblings, strings.Join(path, PathSeparator))
+	if chain == nil {
+		return nil
+	}
+	next := chain[len(chain)-1]
+	c := next.contextFor(found.context.WithArguments(outcome.replace.arguments))
+	if !next.IsVisible(c) || !next.IsAuthorized(c) {
+		return nil
+	}
+	var arguments any
+	if len(outcome.replace.arguments) > 0 {
+		arguments = outcome.replace.arguments
+	}
+	return Map{"name": outcome.replace.name, "arguments": arguments, "hasModal": next.HasModal(c)}
+}
+
+// fileResponse is a handler's file as a response.
+func fileResponse(d *Download) *web.Response {
+	contentType := d.ContentType
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	return web.Attachment(d.Name, bytes.NewReader(d.Body)).WithHeader("Content-Type", contentType)
+}
+
+// storedDownload is a handler's file kept for its one-time link.
+type storedDownload struct {
+	Owner string `json:"owner"`
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	Body  []byte `json:"body"`
+}
+
+// storeDownload keeps a handler's file in the cache for a few minutes and returns its
+// one-time link.
+func (p *Panel) storeDownload(r *web.Request, user PanelUser, d *Download) (string, error) {
+	var id [20]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", err
+	}
+	key := hex.EncodeToString(id[:])
+	stored := storedDownload{Owner: user.KeyString(), Name: d.Name, Type: d.ContentType, Body: d.Body}
+	if err := cache.Put(r, "alfakit-download:"+key, stored, downloadLifetime); err != nil {
+		return "", err
+	}
+	return p.URL("_alfakit/actions/download/"+key) + "?" + url.Values{"name": {d.Name}}.Encode(), nil
+}
+
+// download is `GET _alfakit/actions/download/{download}`: the file, once, to the user who
+// ran the action.
+func (p *Panel) download(r *web.Request) *web.Response {
+	user := p.users.current(r)
+	if user == nil {
+		return web.Abort(http.StatusUnauthorized)
+	}
+	key := "alfakit-download:" + r.PathValue("download")
+	stored, found, err := cache.Get[storedDownload](r, key)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !found {
+		return web.Abort(http.StatusNotFound)
+	}
+	if stored.Owner != user.KeyString() {
+		return web.Abort(http.StatusForbidden)
+	}
+	if err := cache.Forget(r, key); err != nil {
+		return web.Fail(err)
+	}
+	return fileResponse(&Download{Name: stored.Name, ContentType: stored.Type, Body: stored.Body})
+}
+
+// modal is `GET|POST _alfakit/actions/modal`: an action's modal.
+func (p *Panel) modal(r *web.Request) *web.Response {
+	var input map[string]any
+	if r.Method == http.MethodPost {
+		body, err := r.JSON[map[string]any]()
+		if err != nil {
+			return web.Abort(http.StatusBadRequest)
+		}
+		input = body
+	} else {
+		input = parseQuery(r.URL.RawQuery)
+	}
+	params := paramsFrom(input)
+	c, _, fail := p.openContext(r, params.token)
+	if fail != nil {
+		return fail
+	}
+	switch {
+	case p.users.current(r) == nil:
+		return web.Abort(http.StatusUnauthorized)
+	case c.Page == pageDashboard:
+		return p.dashboardModal(r)
+	case strings.HasPrefix(params.component, "widget:"):
+		return web.Abort(http.StatusNotFound)
+	}
+	found, fail := p.locate(r, c, params)
+	if fail != nil {
+		return fail
+	}
+	action := found.chain[len(found.chain)-1]
+	arguments := map[string]any{}
+	for key, value := range action.arguments {
+		arguments[key] = value
+	}
+	for key, value := range params.arguments {
+		arguments[key] = value
+	}
+	context := action.contextFor(found.context.WithArguments(arguments))
+	// Shown-but-unauthorised actions never open, nor do actions inside one that can't.
+	if !action.IsVisible(context) || !action.IsAuthorized(context) || !ancestorsAllow(found.chain, context) {
+		return web.Abort(http.StatusForbidden)
+	}
+	modal, err := ActionModal(found.chain, context, r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(modal)
+}
+
+// pageForm runs the create and edit pages' form buttons (`create`, `save`).
+func (p *Panel) pageForm(r *web.Request, c PageContext, params actionParams) *web.Response {
 	req, fail := p.resolve(r, c.Resource)
 	if fail != nil {
 		return fail
 	}
-	resource := req.resource
+	resource, data := req.resource, params.data
 
-	switch {
-	case c.Page == "create" && body.Action == "create":
+	if c.Page == "create" {
 		scope := req.scope.WithOperation(OperationCreate).WithState(data)
 		if !Can(resource, AbilityCreate, scope) {
 			return web.Abort(http.StatusForbidden)
@@ -131,129 +639,46 @@ func (p *Panel) action(r *web.Request) *web.Response {
 		if err != nil {
 			return web.Fail(err)
 		}
-		notify(r, body.Action, req.scope.T("forms.actions.created"))
+		notify(r, params.action, req.scope.T("forms.actions.created"))
 		created := NewRecord(key, nil)
 		if canView(resource, req.scope.WithRecord(created)) {
 			return web.Redirect(p.viewURL(resource, created))
 		}
 		return web.Redirect(p.editURL(resource, created))
-
-	case c.Page == "edit" && body.Action == "save":
-		record, fail := findRecord(r, resource, c.Record)
-		if fail != nil {
-			return fail
-		}
-		scope := req.scope.WithOperation(OperationEdit).WithRecord(record).WithState(data)
-		if !Can(resource, AbilityUpdate, scope) {
-			return web.Abort(http.StatusForbidden)
-		}
-		values, invalid, err := resource.Form(scope).Validate(r, data, scope)
-		if err == nil {
-			err = scope.Err()
-		}
-		if err != nil {
-			return web.Fail(err)
-		}
-		if len(invalid) > 0 {
-			return web.InvalidErrors(invalid)
-		}
-		if err := resource.Source().Update(r, record.Key, values); err != nil {
-			return web.Fail(err)
-		}
-		notify(r, body.Action, req.scope.T("forms.actions.saved"))
-		return web.Redirect(p.editURL(resource, record))
-
-	case c.Page == "list":
-		// A row action names its record; the token only says which list it came from.
-		if keyString(body.Record) == "" {
-			return web.Abort(http.StatusBadRequest)
-		}
-		record, fail := findRecord(r, resource, body.Record)
-		if fail != nil {
-			return fail
-		}
-		scope := req.scope.WithRecord(record)
-		action := p.tableFor(resource, scope).RecordAction(body.Action)
-		switch {
-		case action == nil:
-			return web.Abort(http.StatusNotFound)
-		case !action.IsVisible(record, scope):
-			return web.Abort(http.StatusForbidden)
-		case action.Handler() == nil:
-			// A link: nothing to run.
-			return web.Abort(http.StatusBadRequest)
-		case action.Name() == "delete" && !Can(resource, AbilityDelete, scope):
-			return web.Abort(http.StatusForbidden)
-		}
-		result, err := action.Handler()(&ActionCall{Scope: scope, Record: record, Data: data, Source: resource.Source(), Request: r})
-		if err != nil {
-			return web.Fail(err)
-		}
-		notify(r, body.Action, result.Notification)
-		if result.Redirect != "" {
-			return web.Redirect(result.Redirect)
-		}
-		return web.Back()
 	}
 
-	return web.Abort(http.StatusNotFound)
-}
-
-// notify flashes the toast and the action's result, which the next page carries in its
-// `flash`.
-func notify(r *web.Request, action, title string) {
-	if title != "" {
-		inertia.Flash(r, "alfakitNotifications", []Map{{
-			"id": randomID(), "title": title, "status": "success", "icon": "circle-check",
-			"iconColor": "success", "duration": 6000, "format": "alfakit",
-		}})
-	}
-	inertia.Flash(r, "alfakitAction", Map{"name": action, "status": "success", "closeModal": true})
-}
-
-func randomID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
-}
-
-// modal is `GET _alfakit/actions/modal`: the confirmation modal of a row action.
-func (p *Panel) modal(r *web.Request) *web.Response {
-	query := r.URL.Query()
-	c, user, fail := p.openContext(r, query.Get("token"))
+	record, fail := findRecord(r, resource, c.Record)
 	if fail != nil {
 		return fail
 	}
-	switch component := query.Get("component"); {
-	case c.Page == pageDashboard:
-		return p.dashboardModal(r)
-	case strings.HasPrefix(component, relationManagerPrefix):
-		return p.relationManagerModal(r, c, user)
-	case c.Parent != nil:
-		return p.nestedModal(r, c)
-	case strings.HasPrefix(component, "widget:"):
-		return web.Abort(http.StatusNotFound)
-	}
-	req, fail := p.resolve(r, c.Resource)
-	if fail != nil {
-		return fail
-	}
-	if c.Page != "list" || query.Get("record") == "" {
-		return web.Abort(http.StatusNotFound)
-	}
-	record, fail := findRecord(r, req.resource, query.Get("record"))
-	if fail != nil {
-		return fail
-	}
-	scope := req.scope.WithRecord(record)
-	action := p.tableFor(req.resource, scope).RecordAction(query.Get("action"))
-	if action == nil || !action.HasModal() {
-		return web.Abort(http.StatusNotFound)
-	}
-	if !action.IsVisible(record, scope) {
+	scope := req.scope.WithOperation(OperationEdit).WithRecord(record).WithState(data)
+	if !Can(resource, AbilityUpdate, scope) {
 		return web.Abort(http.StatusForbidden)
 	}
-	return web.JSON(action.ModalSchema(record, RecordTitle(req.resource, record)))
+	values, invalid, err := resource.Form(scope).Validate(r, data, scope)
+	if err == nil {
+		err = scope.Err()
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	if len(invalid) > 0 {
+		return web.InvalidErrors(invalid)
+	}
+	if err := resource.Source().Update(r, record.Key, values); err != nil {
+		return web.Fail(err)
+	}
+	notify(r, params.action, req.scope.T("forms.actions.saved"))
+	return web.Redirect(p.editURL(resource, record))
+}
+
+// notify flashes a success toast titled title (none for "") and the action's result, which
+// the next page carries in its `flash`.
+func notify(r *web.Request, action, title string) {
+	if title != "" {
+		FlashNotifications(r, NewNotification().Success().Title(title))
+	}
+	inertia.Flash(r, "alfakitAction", Map{"name": action, "status": "success", "closeModal": true})
 }
 
 // logout signs out and goes to the sign-in page.

@@ -527,9 +527,9 @@ func serializeSlot(items []any, name, ownerKey string, container *SchemaContext,
 	out := []Map{}
 	for index, item := range items {
 		switch v := item.(type) {
-		case *Action:
-			if v.IsVisible(s.Record, s) {
-				schema := v.ToSchema(s.Record, s)
+		case ActionItem:
+			if c := NewActionContext(s).WithRecord(s.Record); v.IsVisible(c) {
+				schema := v.ToSchema(c)
 				if disabled {
 					schema["disabled"] = true
 				}
@@ -561,10 +561,11 @@ func serializeSlot(items []any, name, ownerKey string, container *SchemaContext,
 func entryActions(actions []*Action, s *Scope, disabled bool) []Map {
 	var out []Map
 	for _, action := range actions {
-		if !action.IsVisible(s.Record, s) {
+		c := NewActionContext(s).WithRecord(s.Record)
+		if !action.IsVisible(c) {
 			continue
 		}
-		schema := action.ToSchema(s.Record, s)
+		schema := action.ToSchema(c)
 		if disabled {
 			schema["disabled"] = true
 		}

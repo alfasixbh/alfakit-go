@@ -630,8 +630,8 @@ func (c *SchemaActions) ToSchema(ctx *SchemaContext) Map {
 	disabled := c.isDisabled(ctx)
 	actions := []Map{}
 	for _, action := range c.actions {
-		if action.IsVisible(s.Record, s) {
-			m := action.ToSchema(s.Record, s)
+		if action.IsVisible(NewActionContext(s).WithRecord(s.Record)) {
+			m := action.ToSchema(NewActionContext(s).WithRecord(s.Record))
 			if disabled {
 				m["disabled"] = true
 			}

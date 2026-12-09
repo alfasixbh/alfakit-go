@@ -120,6 +120,11 @@ type Panel struct {
 
 	localization  localization
 	resolveLocale func(r *web.Request, locales []string) string
+
+	// databaseNotifications turns the bell on; pollingInterval refreshes it ("" never).
+	databaseNotifications bool
+	pollingInterval       string
+	notifiableType        string
 }
 
 // NewPanel returns a panel for the application's user model U, which *U implements
@@ -157,6 +162,7 @@ func NewPanel[U any, P interface {
 		customShortcuts:      true,
 		onceProps:            true,
 		localization:         newLocalization(),
+		notifiableType:       notifiableTypeOf[U, P](),
 	}
 }
 
@@ -219,6 +225,45 @@ func (p *Panel) Page(pages ...Page) *Panel {
 
 // Dashboard replaces the dashboard at the panel's root.
 func (p *Panel) Dashboard(dashboard *Dashboard) *Panel { p.dashboard = dashboard; return p }
+
+// DatabaseNotifications shows the bell with the user's database notifications, refreshed
+// every 30 seconds (create the table with CreateNotificationsTable; send with
+// Notification.SendToDatabase).
+func (p *Panel) DatabaseNotifications() *Panel {
+	p.databaseNotifications, p.pollingInterval = true, "30s"
+	return p
+}
+
+// DatabaseNotificationsPolling sets how often the bell refreshes (`30s`, `2m`; "" never).
+func (p *Panel) DatabaseNotificationsPolling(interval string) *Panel {
+	p.databaseNotifications, p.pollingInterval = true, interval
+	return p
+}
+
+// notifiableTypeOf is the `notifiable_type` of the user model's database notifications.
+func notifiableTypeOf[U any, P interface {
+	*U
+	HasPanelUser
+}]() string {
+	if typed, ok := any(P(new(U))).(NotifiableTyped); ok {
+		return typed.NotifiableType()
+	}
+	return DefaultNotifiableType
+}
+
+// notificationsBell is the `databaseNotifications` prop: the unread count and the polling
+// interval.
+func (p *Panel) notificationsBell(r *web.Request, user PanelUser) (Map, error) {
+	unread, err := UnreadNotificationsCount(r, Notifiable{Type: p.notifiableType, Key: user.Key})
+	if err != nil {
+		return nil, err
+	}
+	var interval any
+	if p.pollingInterval != "" {
+		interval = p.pollingInterval
+	}
+	return Map{"pollingInterval": interval, "unreadCount": unread}, nil
+}
 
 // WithoutDashboard removes the dashboard: the panel's root opens the first resource.
 func (p *Panel) WithoutDashboard() *Panel { p.dashboard = nil; return p }

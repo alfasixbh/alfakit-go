@@ -310,42 +310,6 @@ func splitList(header string) []string {
 	return items
 }
 
-// escapeHTML is text as HTML: `&`, `<`, `>`, `"` and `'` escaped (PHP's `e()`).
-func escapeHTML(text string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#039;").Replace(text)
-}
-
-// safeURL is a URL the browser may follow (relative, http, https, mailto or tel), or "".
-// Anything else (`javascript:`, `data:`) is dropped.
-func safeURL(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	// Browsers ignore whitespace and control characters inside a scheme (`java\tscript:`),
-	// and decode entities first (`javascript&colon;`).
-	probe := strings.NewReplacer("&colon;", ":", "&#58;", ":", "&#x3a;", ":", "&#x3A;", ":").Replace(trimmed)
-	probe = strings.Map(func(r rune) rune {
-		if r <= ' ' || r == 0x7f || r == '\u200b' || r == '\ufeff' {
-			return -1
-		}
-		return r
-	}, probe)
-	beforePath := probe
-	if i := strings.IndexAny(probe, "/?#"); i >= 0 {
-		beforePath = probe[:i]
-	}
-	scheme, _, found := strings.Cut(beforePath, ":")
-	if !found {
-		return trimmed
-	}
-	switch strings.ToLower(scheme) {
-	case "http", "https", "mailto", "tel":
-		return trimmed
-	}
-	return ""
-}
-
 // columnsAt normalises a grid's columns: a number applies from a breakpoint up.
 func columnsAt(value any, breakpoint string) any {
 	switch v := value.(type) {

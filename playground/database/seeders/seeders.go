@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	alfakit "github.com/alfasixbh/alfakit-go"
 	"go.laravel.com/db"
 
 	laravel "go.laravel.com"
@@ -26,6 +27,13 @@ func database(ctx context.Context) error {
 		user.Email = "admin@example.com"
 	})
 	if err != nil {
+		return err
+	}
+
+	welcome := alfakit.NewNotification().Title("Welcome to the panel").
+		Body("Notifications sent with SendToDatabase() show up here.").Info().
+		Actions(alfakit.NewNotificationAction("posts").Label("Open posts").URL("/admin/posts").MarkAsRead())
+	if err := welcome.SendToDatabase(ctx, alfakit.UserNotifiable(admin.ID)); err != nil {
 		return err
 	}
 

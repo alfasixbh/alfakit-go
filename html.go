@@ -103,6 +103,12 @@ func DecodeEntities(text string) string {
 	return out.String()
 }
 
+// safeURL is the URL when SanitizeURL allows it with the default schemes, else "".
+func safeURL(url string) string {
+	safe, _ := SanitizeURL(url)
+	return safe
+}
+
 // allowedURLSchemes are the schemes `Url::sanitize()` allows by default.
 var allowedURLSchemes = []string{"http", "https", "mailto", "tel"}
 
@@ -120,6 +126,41 @@ func SanitizeURL(url string, schemes ...string) (string, bool) {
 	return url, true
 }
 
+// decodeNumeric decodes numeric character references with or without their semicolon.
+func decodeNumeric(text string) string {
+	var out strings.Builder
+	for {
+		start := strings.Index(text, "&#")
+		if start < 0 {
+			out.WriteString(text)
+			return out.String()
+		}
+		out.WriteString(text[:start])
+		rest := text[start+2:]
+		hex := strings.HasPrefix(rest, "x") || strings.HasPrefix(rest, "X")
+		digitsStart := 0
+		if hex {
+			digitsStart = 1
+		}
+		end := digitsStart
+		for end < len(rest) && (rest[end] >= '0' && rest[end] <= '9' || hex && strings.ContainsRune("abcdefABCDEF", rune(rest[end]))) {
+			end++
+		}
+		base := 10
+		if hex {
+			base = 16
+		}
+		code, err := strconv.ParseUint(rest[digitsStart:end], base, 32)
+		if end == digitsStart || err != nil {
+			out.WriteString("&#")
+			text = rest
+			continue
+		}
+		out.WriteRune(rune(code))
+		text = strings.TrimPrefix(rest[end:], ";")
+	}
+}
+
 func isIgnoredInScheme(r rune) bool {
 	return r <= 0x20 || r == 0x7f || r >= 0x80 && r <= 0xa0 || r >= 0x2000 && r <= 0x200f || r >= 0x2028 && r <= 0x202f ||
 		r >= 0x205f && r <= 0x206f || r == 0xfeff
@@ -128,7 +169,9 @@ func isIgnoredInScheme(r rune) bool {
 func isSafeURL(url string, schemes []string) bool {
 	probe := url
 	for range 3 {
-		decoded := DecodeEntities(probe)
+		// Browsers also decode numeric references without the semicolon
+		// (`javascript&#0000058…`), which PHP's html_entity_decode() leaves: stricter than PHP.
+		decoded := decodeNumeric(DecodeEntities(probe))
 		if decoded == probe {
 			break
 		}

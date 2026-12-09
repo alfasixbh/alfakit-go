@@ -15,12 +15,13 @@ which cases are skipped and why.
 | `pages/ViewRecord.json` | Rust repo branch `port/layout` commit `44b13ba` | `pages_fixtures_test.go` (view page) |
 | `tables/Table.json` | Rust repo commit `af6bbb1` | `tables_fixtures_test.go` |
 | `tables/TextColumn.json`, `tables/TableState.json` | Rust repo commit `280eac2` | `tables_fixtures_test.go` |
-| `actions/` | Rust repo commit `af6bbb1` (`ViewAction.json`: commit `f5cc19e`) | `actions_fixtures_test.go` |
+| `actions/` (28 files) | Rust repo commit `f5cc19e` | `actions_cases_test.go`, `actions_prebuilt_test.go`, `notifications_test.go` (through `actions_fixtures_test.go`) |
 | `pages/` | Rust repo commit `af6bbb1` | `pages_fixtures_test.go` |
 | `panel/` | Rust repo commit `894e840` | `panel_fixtures_test.go` (`Panel.json` shared props, navigation, menu items, themes, `translations.json`) |
 | `pages/Login.json`, `Register.json`, `RequestPasswordReset.json`, `ResetPassword.json`, `EditProfile.json`, `EmailVerificationPrompt.json`, `Dashboard.json`, `Page.json` | Rust repo commit `894e840` | `panel_fixtures_test.go`; `Login`, `Register`, `RequestPasswordReset`, `ResetPassword`, `EmailVerificationPrompt` and `Dashboard` also `playground/tests/feature/panel_config_test.go` |
 | `endpoints/internal.global-search.json`, `internal.command-palette.json`, `internal.locale.json` | Rust repo commit `894e840` | `playground/tests/feature/panel_config_test.go` |
-| `endpoints/` (the rest) | Rust repo **working tree** on 2026-12-08 (not yet committed there) | `playground/tests/feature/fixtures_test.go` (token statuses, delete modal, create errors); the rest of `internal.actions.execute.json` and `auth.logout.json` are the reference for `panel_test.go` |
+| `endpoints/` (the rest, except below) | Rust repo **working tree** on 2026-12-08 (not yet committed there) | `playground/tests/feature/fixtures_test.go` (token statuses, delete modal, create errors); the rest of `internal.actions.execute.json` and `auth.logout.json` are the reference for `panel_test.go` |
+| `endpoints/internal.actions.{execute,modal,download}.json`, `endpoints/internal.notifications.*.json` | Rust repo commit `894e840` (identical to the files above where both exist) | `playground/tests/feature/actions_test.go` |
 | `widgets/` | Rust repo commit `af6bbb1` | `widgets_fixtures_test.go` (cases skipped are listed there) |
 | `pages/RelationManager.json`, `pages/NestedResource.json` | Rust repo commit `f5cc19e` | `relations_fixtures_test.go` (the comments manager, lazy and loaded) and `playground/tests/feature/widgets_test.go` `TestNestedPagesMatchPHP` (titles, breadcrumbs, header actions, the 404) |
 

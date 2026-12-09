@@ -12,8 +12,8 @@ import (
 )
 
 // Relation managers: the has-many and belongs-to-many records of a resource's record, in a
-// table under its edit page, with their own create, edit, delete, attach and detach actions
-// (in modals). The relationship is declared on the resource's [TableSource] (HasMany,
+// table under its edit page, with the prebuilt actions (create, edit, delete, associate,
+// dissociate, attach, detach) in modals: the manager is their [ActionOwner]. The relationship is declared on the resource's [TableSource] (HasMany,
 // BelongsToMany); the manager reads and writes it through [RelatingSource.Related], so every
 // record it touches belongs to the parent:
 //
@@ -22,27 +22,10 @@ import (
 //			Form(func(*alfakit.Scope) *alfakit.Form { return alfakit.NewForm(alfakit.NewTextarea("body").Required()) }).
 //			Table(func(*alfakit.Scope) *alfakit.Table {
 //				return alfakit.NewTable(alfakit.NewTextColumn("body")).
-//					HeaderActions(alfakit.NewRelationCreateAction("comment")).
-//					RecordActions(alfakit.NewRelationEditAction(), alfakit.NewRelationDeleteAction())
+//					HeaderActions(alfakit.NewCreateAction()).
+//					RecordActions(alfakit.NewEditAction(), alfakit.NewDeleteAction())
 //			})}
 //	}
-
-// English UI strings of relation managers (translatable later).
-const (
-	relationNew      = "New"
-	relationCreate   = "Create"
-	relationEdit     = "Edit"
-	relationSave     = "Save"
-	relationDelete   = "Delete"
-	relationAttach   = "Attach"
-	relationDetach   = "Detach"
-	relationCancel   = "Cancel"
-	relationCreated  = "Created"
-	relationSaved    = "Saved"
-	relationDeleted  = "Deleted"
-	relationAttached = "Attached"
-	relationDetached = "Detached"
-)
 
 // relationManagerPrefix starts the component of a relation manager: `relationManager:comments`.
 const relationManagerPrefix = "relationManager:"
@@ -173,109 +156,66 @@ func (m *RelationManager) LazySchema() Map {
 }
 
 // Schema is the manager with its table of the parent's related records
-// (`RelationManagerSchema`).
-func (m *RelationManager) Schema(ctx context.Context, s *Scope, related DataSource, query url.Values) (Map, error) {
-	table := m.buildTable(s)
-	block, err := table.Load(ctx, related, TableStateFrom(prefixedQuery(query, m.Identifier())), s)
+// (`RelationManagerSchema`); owner is the manager's owner of its actions (Owner).
+func (m *RelationManager) Schema(ctx context.Context, s *Scope, owner *ActionOwner, query url.Values) (Map, error) {
+	table := m.buildTable(s).ActionOwner(owner)
+	block, err := table.Load(ctx, owner.Source, TableStateFrom(prefixedQuery(query, m.Identifier())), s)
 	if err != nil {
 		return nil, err
 	}
-	var headerActions []Map
-	for _, action := range table.headerActions {
-		if action.IsVisible(nil, s) {
-			headerActions = append(headerActions, action.ToSchema(nil, s))
-		}
-	}
+	headerActions, _ := block["headerActions"].([]Map)
 	return Map{
 		"type": "RelationManager", "key": m.Component(), "component": m.Component(), "title": m.TitleText(),
 		"table": embeddedTable(block, m.Identifier(), m.TitleText(), headerActions),
 	}, nil
 }
 
-// NewRelationCreateAction opens a modal with the manager's form and creates a related
-// record (the parent's key set).
-func NewRelationCreateAction(modelLabel string) *Action {
-	return NewAction("create").Label(relationNew + " " + modelLabel).Color("primary").Button().RequiresConfirmation().
-		Action(func(call *ActionCall) (ActionResult, error) {
-			if _, err := call.Source.Create(call.Context(), call.Data); err != nil {
-				return ActionResult{}, err
-			}
-			return Notify(relationCreated), nil
-		})
+// Owner is the manager as the owner of its table's actions: its labels and form, the
+// related records (related, scoped to the parent) and the relationship the prebuilt
+// associate/attach actions link through (on parentSource, a [RelationshipSource]). Associate
+// and Attach offer options.
+func (m *RelationManager) Owner(parentSource DataSource, parentKey any, related DataSource, options []Option) *ActionOwner {
+	kind := HasMany
+	if rs, ok := related.(*RelatedSource); ok && rs.relation.Kind == RelationBelongsToMany {
+		kind = BelongsToMany
+	}
+	return &ActionOwner{
+		ModelLabel: m.ModelLabel(), PluralModelLabel: m.PluralModelLabel(), RecordTitleAttribute: m.recordTitleAttribute,
+		Source: related, Form: m.buildForm,
+		Relationship: &Relationship{Name: m.relationship, Parent: parentKey, ParentSource: parentSource, Kind: kind, Options: options},
+	}
 }
 
-// NewRelationEditAction opens a modal with the manager's form filled from the record, and
-// saves it.
-func NewRelationEditAction() *Action {
-	return NewAction("edit").Label(relationEdit).Icon("pencil").Color("primary").RequiresConfirmation().
-		Action(func(call *ActionCall) (ActionResult, error) {
-			if call.Record == nil {
-				return ActionResult{}, notFound()
-			}
-			if err := call.Source.Update(call.Context(), call.Record.Key, call.Data); err != nil {
-				return ActionResult{}, err
-			}
-			return Notify(relationSaved), nil
-		})
-}
-
-// NewRelationDeleteAction deletes the related record after a confirmation.
-func NewRelationDeleteAction() *Action {
-	return NewAction("delete").Label(relationDelete).Icon("trash-2").Color("danger").
-		Modal(Modal{SubmitLabel: relationDelete}).
-		ModalHeadingUsing(func(_ *Record, title string) string { return relationDelete + " " + title }).
-		Action(func(call *ActionCall) (ActionResult, error) {
-			if call.Record == nil {
-				return ActionResult{}, notFound()
-			}
-			if err := call.Source.Delete(call.Context(), call.Record.Key); err != nil {
-				return ActionResult{}, err
-			}
-			return Notify(relationDeleted), nil
-		})
-}
-
-// NewAttachAction (belongs-to-many) opens a modal to pick a record that is not attached yet
-// and links it.
-func NewAttachAction() *Action {
-	return NewAction("attach").Label(relationAttach).Icon("link").Color("gray").Button().RequiresConfirmation().
-		Action(func(call *ActionCall) (ActionResult, error) {
-			attacher, ok := call.Source.(AttachingSource)
-			if !ok {
-				return ActionResult{}, ErrNotSupported
-			}
-			pivot := map[string]any{}
-			for key, value := range call.Data {
-				if key != "recordId" {
-					pivot[key] = value
+// offersRecords reports whether the manager's table links existing records (Associate,
+// Attach), which need the records that may be linked.
+func (m *RelationManager) offersRecords(s *Scope) bool {
+	table := m.buildTable(s)
+	for _, list := range [][]ActionItem{table.headerActions, table.recordActions, table.bulkActions} {
+		for _, item := range list {
+			for _, action := range item.flatActions() {
+				if name := action.Name(); name == "attach" || name == "associate" {
+					return true
 				}
 			}
-			if err := attacher.Attach(call.Context(), call.Data["recordId"], pivot); err != nil {
-				return ActionResult{}, err
-			}
-			return Notify(relationAttached), nil
-		})
+		}
+	}
+	return false
 }
 
-// NewDetachAction (belongs-to-many) unlinks the record after a confirmation (the record
-// stays).
-func NewDetachAction() *Action {
-	return NewAction("detach").Label(relationDetach).Icon("unlink").Color("danger").
-		Modal(Modal{SubmitLabel: relationDetach}).
-		ModalHeadingUsing(func(_ *Record, title string) string { return relationDetach + " " + title }).
-		Action(func(call *ActionCall) (ActionResult, error) {
-			attacher, ok := call.Source.(AttachingSource)
-			if !ok {
-				return ActionResult{}, ErrNotSupported
-			}
-			if call.Record == nil {
-				return ActionResult{}, notFound()
-			}
-			if err := attacher.Detach(call.Context(), call.Record.Key); err != nil {
-				return ActionResult{}, err
-			}
-			return Notify(relationDetached), nil
-		})
+// ownerFor is a manager's owner on a parent record, with the linkable records when its
+// table offers them.
+func ownerFor(ctx context.Context, resource Resource, m *RelationManager, s *Scope, parent *Record) (*ActionOwner, error) {
+	related, err := relatedSource(resource, m, parent)
+	if err != nil {
+		return nil, err
+	}
+	var options []Option
+	if attacher, ok := related.(AttachingSource); ok && m.offersRecords(s) {
+		if options, err = attacher.Attachable(ctx, "", 0); err != nil {
+			return nil, err
+		}
+	}
+	return m.Owner(resource.Source(), parent.Key, related, options), nil
 }
 
 // relatedSource is the parent's records of a manager's relationship; an undeclared
@@ -308,11 +248,11 @@ func relationManagersBlock(r *web.Request, resource Resource, s *Scope, record *
 	schemas := make([]Map, 0, len(managers))
 	for _, manager := range managers {
 		if (inPlace || !manager.IsLazy()) && wantsPage {
-			related, err := relatedSource(resource, manager, record)
+			owner, err := ownerFor(r, resource, manager, s, record)
 			if err != nil {
 				return nil, nil, err
 			}
-			schema, err := manager.Schema(r, s, related, query)
+			schema, err := manager.Schema(r, s, owner, query)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -329,11 +269,11 @@ func relationManagersBlock(r *web.Request, resource Resource, s *Scope, record *
 			if !include(manager) {
 				continue
 			}
-			related, err := relatedSource(resource, manager, record)
+			owner, err := ownerFor(ctx, resource, manager, s, record)
 			if err != nil {
 				return nil, err
 			}
-			schema, err := manager.Schema(ctx, s, related, query)
+			schema, err := manager.Schema(ctx, s, owner, query)
 			if err != nil {
 				return nil, err
 			}
@@ -359,19 +299,11 @@ func relationManagersBlock(r *web.Request, resource Resource, s *Scope, record *
 	return content, props, nil
 }
 
-// managerRequest is what an action or modal request of a manager resolves to.
-type managerRequest struct {
-	manager *RelationManager
-	related DataSource
-	scope   *Scope
-	action  *Action
-	record  *Record
-}
-
-// resolveManager finds the manager, its parent (from the token, never the request), the
-// action and its record (under the parent).
-func (p *Panel) resolveManager(r *web.Request, c PageContext, user PanelUser, component, name, recordKey string) (*managerRequest, *web.Response) {
-	if c.Page != "edit" {
+// locateManagerAction finds a relation manager's action (`component: relationManager:…`)
+// on the parent's edit page. The parent comes from the token, never the request; the user
+// must be allowed to edit it, and the records come from the parent's related records only.
+func (p *Panel) locateManagerAction(r *web.Request, c PageContext, params actionParams) (*located, *web.Response) {
+	if c.Page != "edit" || c.Parent != nil {
 		return nil, web.Abort(http.StatusNotFound)
 	}
 	req, fail := p.resolve(r, c.Resource)
@@ -382,7 +314,7 @@ func (p *Panel) resolveManager(r *web.Request, c PageContext, user PanelUser, co
 	if fail != nil {
 		return nil, fail
 	}
-	scope := req.scope.WithRecord(parent)
+	scope := req.scope.WithOperation(OperationEdit).WithRecord(parent)
 	if !Can(req.resource, AbilityUpdate, scope) {
 		return nil, web.Abort(http.StatusForbidden)
 	}
@@ -392,167 +324,23 @@ func (p *Panel) resolveManager(r *web.Request, c PageContext, user PanelUser, co
 	}
 	var manager *RelationManager
 	for _, candidate := range managed.Relations() {
-		if candidate.Component() == component {
+		if candidate.Component() == params.component {
 			manager = candidate
 		}
 	}
 	if manager == nil {
 		return nil, web.Abort(http.StatusNotFound)
 	}
-	related, err := relatedSource(req.resource, manager, parent)
+	owner, err := ownerFor(r, req.resource, manager, scope, parent)
 	if err != nil {
 		return nil, web.Fail(err)
 	}
-	table := manager.buildTable(scope)
-
-	var action *Action
-	var record *Record
-	if recordKey != "" {
-		if record, err = related.Find(r, recordKey, nil); err != nil {
-			return nil, web.Fail(err)
-		}
-		if record == nil {
-			return nil, web.Abort(http.StatusNotFound)
-		}
-		action = table.RecordAction(name)
-	} else {
-		for _, candidate := range table.headerActions {
-			if candidate.Name() == name {
-				action = candidate
-			}
-		}
-	}
-	if action == nil {
-		return nil, web.Abort(http.StatusNotFound)
-	}
-	if !action.IsVisible(record, scope) {
-		return nil, web.Abort(http.StatusForbidden)
-	}
 	// The manager's forms load their relationships' options from the related source.
-	scope = scope.WithSource(related).WithRecord(parent)
-	return &managerRequest{manager: manager, related: related, scope: scope, action: action, record: record}, nil
-}
-
-// relationManagerAction is `POST _alfakit/actions` for `relationManager:…`: runs a header or
-// row action of a manager.
-func (p *Panel) relationManagerAction(r *web.Request, c PageContext, user PanelUser, body actionRequest) *web.Response {
-	resolved, fail := p.resolveManager(r, c, user, body.Component, body.Action, keyString(body.Record))
+	scope = scope.WithSource(owner.Source)
+	table := manager.buildTable(scope).ActionOwner(owner)
+	found, fail := locateInTable(r, table, owner.Source, scope, params)
 	if fail != nil {
-		return fail
+		return nil, fail
 	}
-	data := body.Data
-	if data == nil {
-		data = map[string]any{}
-	}
-	switch body.Action {
-	case "create", "edit":
-		// The manager's form validates (and dehydrates) what create and edit save.
-		scope := resolved.scope.WithOperation(OperationCreate)
-		if resolved.record != nil {
-			scope = resolved.scope.WithOperation(OperationEdit).WithRecord(resolved.record)
-		}
-		scope = scope.WithState(data)
-		values, invalid, err := resolved.manager.buildForm(scope).Validate(r, data, scope)
-		if err == nil {
-			err = scope.Err()
-		}
-		if err != nil {
-			return web.Fail(err)
-		}
-		if len(invalid) > 0 {
-			return web.InvalidErrors(invalid)
-		}
-		data = values
-	case "attach":
-		if keyString(data["recordId"]) == "" {
-			return web.Invalid("recordId", "The "+resolved.manager.ModelLabel()+" field is required.")
-		}
-	}
-	if resolved.action.Handler() == nil {
-		return web.Abort(http.StatusBadRequest)
-	}
-	result, err := resolved.action.Handler()(&ActionCall{Scope: resolved.scope, Record: resolved.record, Data: data, Source: resolved.related, Request: r})
-	if err != nil {
-		return web.Fail(err)
-	}
-	notify(r, body.Action, result.Notification)
-	if result.Redirect != "" {
-		return web.Redirect(result.Redirect)
-	}
-	return web.Back()
-}
-
-// formModal is a modal with a form (`ActionModalSchema`).
-func formModal(s *Scope, name, heading, submit, color string, form Map, record *Record) Map {
-	modal := Map{
-		"name": name, "heading": heading, "iconColor": color, "width": "2xl", "autofocus": true,
-		"closeByClickingAway": true, "closeByEscaping": true, "closeButton": true,
-		"submitLabel": submit, "cancelLabel": s.T("actions.modal.cancel"), "submitColor": color, "form": form,
-	}
-	if record != nil {
-		modal["record"] = record.Key
-	}
-	return modal
-}
-
-func formPayload(block Map) Map {
-	return Map{"components": block["components"], "state": block["state"], "columns": block["columns"]}
-}
-
-// relationManagerModal is `GET _alfakit/actions/modal` for `relationManager:…`: the create
-// and edit forms, the attach select, or a confirmation.
-func (p *Panel) relationManagerModal(r *web.Request, c PageContext, user PanelUser) *web.Response {
-	query := r.URL.Query()
-	name := query.Get("action")
-	resolved, fail := p.resolveManager(r, c, user, query.Get("component"), name, query.Get("record"))
-	if fail != nil {
-		return fail
-	}
-	manager, record := resolved.manager, resolved.record
-	switch {
-	case name == "create" && record == nil:
-		scope := resolved.scope.WithOperation(OperationCreate)
-		form := manager.buildForm(scope)
-		block := form.Block(scope, form.DefaultState(scope), nil)
-		if err := scope.Err(); err != nil {
-			return web.Fail(err)
-		}
-		return web.JSON(formModal(scope, "create", scope.T("actions.create.modal.heading", "label", manager.ModelLabel()), scope.T("actions.create.modal.submit"), "primary", formPayload(block), nil))
-	case name == "edit" && record != nil:
-		scope := resolved.scope.WithOperation(OperationEdit).WithRecord(record)
-		form := manager.buildForm(scope)
-		block := form.Block(scope, form.StateOf(record, scope), nil)
-		if err := scope.Err(); err != nil {
-			return web.Fail(err)
-		}
-		return web.JSON(formModal(scope, "edit", scope.T("actions.edit.modal.heading", "label", manager.recordTitle(record)), scope.T("actions.edit.modal.submit"), "primary", formPayload(block), record))
-	case name == "attach" && record == nil:
-		attacher, ok := resolved.related.(AttachingSource)
-		if !ok {
-			return web.Abort(http.StatusNotFound)
-		}
-		attachable, err := attacher.Attachable(r, "", 50)
-		if err != nil {
-			return web.Fail(err)
-		}
-		options := make([]Map, 0, len(attachable))
-		for _, option := range attachable {
-			value, _ := textOf(option.Value)
-			options = append(options, Map{"value": value, "label": option.Label})
-		}
-		selectField := Map{
-			"type": "Select", "key": "recordId", "label": upperFirst(manager.ModelLabel()), "options": options,
-			"selectedLabels": []any{}, "selectablePlaceholder": true, "name": "recordId", "statePath": "recordId", "required": true,
-		}
-		form := Map{"components": []Map{selectField}, "state": Map{"recordId": nil}, "columns": Columns{"default": 1, "lg": 2}}
-		return web.JSON(formModal(resolved.scope, "attach", resolved.scope.T("actions.attach.modal.heading", "label", manager.ModelLabel()), resolved.scope.T("actions.attach.modal.submit"), "gray", form, nil))
-	}
-	if !resolved.action.HasModal() {
-		return web.Abort(http.StatusNotFound)
-	}
-	title := ""
-	if record != nil {
-		title = manager.recordTitle(record)
-	}
-	return web.JSON(resolved.action.ModalSchema(record, title))
+	return found.find(params)
 }

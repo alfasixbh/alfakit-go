@@ -279,7 +279,7 @@ var layoutCases = map[string]func(s *Scope) Component{
 	"Actions/all_options": func(*Scope) Component {
 		return NewSchemaActions(
 			NewAction("publish").Label("Publish").Color("success"),
-			NewAction("archive").VisibleWhen(func(*Record, *Scope) bool { return false }),
+			NewAction("archive").VisibleWhen(func(*ActionContext) bool { return false }),
 			NewAction("delete").Color("danger").RequiresConfirmation(),
 		).Alignment("end").VerticalAlignment("center").FullWidth()
 	},

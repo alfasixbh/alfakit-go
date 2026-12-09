@@ -18,8 +18,8 @@ func (Reports) NavigationBadge(*alfakit.Scope) alfakit.NavigationBadge {
 	return alfakit.NavigationBadge{Value: 3}
 }
 
-func (Reports) HeaderActions(*alfakit.Scope) []*alfakit.Action {
-	return []*alfakit.Action{
+func (Reports) HeaderActions(*alfakit.Scope) []alfakit.ActionItem {
+	return []alfakit.ActionItem{
 		alfakit.NewAction("refresh").Label("Refresh").Icon("refresh-cw").Action(func(*alfakit.ActionCall) (alfakit.ActionResult, error) {
 			return alfakit.Notify("Refreshed"), nil
 		}),

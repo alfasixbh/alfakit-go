@@ -67,8 +67,37 @@ func (n *nested) token(p *Panel, r *web.Request, page string, record any) (strin
 	}.Seal(r)
 }
 
+// owner is the nested resource as the owner of its actions: its pages under the parent
+// record, its records (the parent's related records only) and its authorisation.
+// pageRecord is the key of the page's own record, or nil.
+func (n *nested) owner(pageRecord any) *ActionOwner {
+	owner := &ActionOwner{
+		ModelLabel:       n.resource.ModelLabel(),
+		PluralModelLabel: PluralModelLabelOf(n.resource),
+		Source:           n.source,
+		Form:             n.resource.Form,
+		Can:              func(ability Ability, s *Scope) bool { return Can(n.resource, ability, s) },
+		PageRecord:       pageRecord,
+		URL: func(page string, record *Record) string {
+			switch {
+			case page == "index":
+				return n.base
+			case page == "create":
+				return n.base + "/create"
+			case page == "edit" && record != nil:
+				return n.editURL(record)
+			}
+			return ""
+		},
+	}
+	if titled, ok := n.resource.(RecordTitled); ok {
+		owner.RecordTitleAttribute = titled.RecordTitleAttribute()
+	}
+	return owner
+}
+
 // table is the resource's table with the nested pages' defaults: row links and Edit to the
-// nested edit page, Delete.
+// nested edit page, Delete, and the nested resource as the owner of its actions.
 func (n *nested) table(s *Scope) *Table {
 	table := n.resource.Table(s)
 	if table.modelLabel == "" {
@@ -77,17 +106,14 @@ func (n *nested) table(s *Scope) *Table {
 	if table.pluralModelLabel == "" {
 		table.PluralModelLabel(PluralModelLabelOf(n.resource))
 	}
-	canUpdate := Can(n.resource, AbilityUpdate, s)
-	if table.recordURL == nil && canUpdate {
+	if table.recordURL == nil && Can(n.resource, AbilityUpdate, s) {
 		table.RecordURL(n.editURL)
 	}
 	if len(table.recordActions) == 0 {
-		if canUpdate {
-			table.recordActions = append(table.recordActions, NewEditAction(n.editURL).Label(s.T("actions.edit.label")))
-		}
-		if Can(n.resource, AbilityDelete, s) {
-			table.recordActions = append(table.recordActions, NewDeleteAction().Label(s.T("actions.delete.label")))
-		}
+		table.recordActions = []ActionItem{NewEditAction(), NewDeleteAction()}
+	}
+	if table.actionOwner == nil {
+		table.actionOwner = n.owner(nil)
 	}
 	return table
 }
@@ -165,16 +191,7 @@ func (p *Panel) nestedList(r *web.Request) *web.Response {
 	}
 	block["key"], block["component"] = "table", "table"
 
-	headerActions := table.headerActions
-	if len(headerActions) == 0 && Can(n.resource, AbilityCreate, scope) {
-		headerActions = []*Action{NewCreateAction(n.resource.ModelLabel(), n.base+"/create").Label(scope.T("actions.create.label", "label", n.resource.ModelLabel()))}
-	}
-	actions := []Map{}
-	for _, action := range headerActions {
-		if action.IsVisible(nil, scope) {
-			actions = append(actions, action.ToSchema(nil, scope))
-		}
-	}
+	actions := ActionSchemas(headerActionsOf(n.resource, "list", scope), NewActionContext(scope).WithOwner(table.actionOwner))
 	token, err := n.token(p, r, "list", nil)
 	if err != nil {
 		return web.Fail(err)
@@ -267,18 +284,14 @@ func (p *Panel) fromContext(r *web.Request, c PageContext) (*nested, *web.Respon
 	return p.resolveNested(r, slug, c.Parent[1], c.Resource)
 }
 
-// nestedAction is `POST _alfakit/actions` on a nested resource's page.
-func (p *Panel) nestedAction(r *web.Request, c PageContext, body actionRequest) *web.Response {
+// nestedForm runs a nested create or edit page's form button (`create`, `save`).
+func (p *Panel) nestedForm(r *web.Request, c PageContext, params actionParams) *web.Response {
 	n, fail := p.fromContext(r, c)
 	if fail != nil {
 		return fail
 	}
-	data := body.Data
-	if data == nil {
-		data = map[string]any{}
-	}
-	switch {
-	case c.Page == "create" && body.Action == "create":
+	data := params.data
+	if c.Page == "create" {
 		scope := n.scope(p, r).WithOperation(OperationCreate).WithState(data)
 		if !Can(n.resource, AbilityCreate, scope) {
 			return web.Abort(http.StatusForbidden)
@@ -297,89 +310,31 @@ func (p *Panel) nestedAction(r *web.Request, c PageContext, body actionRequest) 
 		if err != nil {
 			return web.Fail(err)
 		}
-		notify(r, body.Action, scope.T("forms.actions.created"))
+		notify(r, params.action, scope.T("forms.actions.created"))
 		return web.Redirect(n.base + "/" + keyString(key) + "/edit")
-
-	case c.Page == "edit" && body.Action == "save":
-		record, fail := n.find(r, c.Record)
-		if fail != nil {
-			return fail
-		}
-		scope := n.scope(p, r).WithOperation(OperationEdit).WithRecord(record).WithState(data)
-		if !Can(n.resource, AbilityUpdate, scope) {
-			return web.Abort(http.StatusForbidden)
-		}
-		values, invalid, err := n.resource.Form(scope).Validate(r, data, scope)
-		if err == nil {
-			err = scope.Err()
-		}
-		if err != nil {
-			return web.Fail(err)
-		}
-		if len(invalid) > 0 {
-			return web.InvalidErrors(invalid)
-		}
-		if err := n.source.Update(r, record.Key, values); err != nil {
-			return web.Fail(err)
-		}
-		notify(r, body.Action, scope.T("forms.actions.saved"))
-		return web.Redirect(n.editURL(record))
-
-	case c.Page == "list":
-		if keyString(body.Record) == "" {
-			return web.Abort(http.StatusBadRequest)
-		}
-		record, fail := n.find(r, body.Record)
-		if fail != nil {
-			return fail
-		}
-		scope := n.scope(p, r).WithRecord(record)
-		action := n.table(scope).RecordAction(body.Action)
-		switch {
-		case action == nil:
-			return web.Abort(http.StatusNotFound)
-		case !action.IsVisible(record, scope):
-			return web.Abort(http.StatusForbidden)
-		case action.Handler() == nil:
-			return web.Abort(http.StatusBadRequest)
-		case action.Name() == "delete" && !Can(n.resource, AbilityDelete, scope):
-			return web.Abort(http.StatusForbidden)
-		}
-		result, err := action.Handler()(&ActionCall{Scope: scope, Record: record, Data: data, Source: n.source, Request: r})
-		if err != nil {
-			return web.Fail(err)
-		}
-		notify(r, body.Action, result.Notification)
-		if result.Redirect != "" {
-			return web.Redirect(result.Redirect)
-		}
-		return web.Back()
 	}
-	return web.Abort(http.StatusNotFound)
-}
 
-// nestedModal is `GET _alfakit/actions/modal` on a nested resource's list: a row action's
-// confirmation.
-func (p *Panel) nestedModal(r *web.Request, c PageContext) *web.Response {
-	query := r.URL.Query()
-	if c.Page != "list" || query.Get("record") == "" {
-		return web.Abort(http.StatusNotFound)
-	}
-	n, fail := p.fromContext(r, c)
+	record, fail := n.find(r, c.Record)
 	if fail != nil {
 		return fail
 	}
-	record, fail := n.find(r, query.Get("record"))
-	if fail != nil {
-		return fail
-	}
-	scope := n.scope(p, r).WithRecord(record)
-	action := n.table(scope).RecordAction(query.Get("action"))
-	if action == nil || !action.HasModal() {
-		return web.Abort(http.StatusNotFound)
-	}
-	if !action.IsVisible(record, scope) {
+	scope := n.scope(p, r).WithOperation(OperationEdit).WithRecord(record).WithState(data)
+	if !Can(n.resource, AbilityUpdate, scope) {
 		return web.Abort(http.StatusForbidden)
 	}
-	return web.JSON(action.ModalSchema(record, RecordTitle(n.resource, record)))
+	values, invalid, err := n.resource.Form(scope).Validate(r, data, scope)
+	if err == nil {
+		err = scope.Err()
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	if len(invalid) > 0 {
+		return web.InvalidErrors(invalid)
+	}
+	if err := n.source.Update(r, record.Key, values); err != nil {
+		return web.Fail(err)
+	}
+	notify(r, params.action, scope.T("forms.actions.saved"))
+	return web.Redirect(n.editURL(record))
 }

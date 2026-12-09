@@ -234,11 +234,11 @@ func (w *ChartWidget) triggerActions(s *Scope) any {
 			continue
 		}
 		action := button.restyle(button.action())
-		if !action.IsVisible(nil, s) {
+		if !action.IsVisible(NewActionContext(s)) {
 			triggers[button.key] = Map{"hidden": true}
 			continue
 		}
-		look := pickKeys(action.ToSchema(nil, s), "label", "icon", "iconPosition", "color", "variant", "outlined", "size", "badge", "badgeColor", "tooltip", "disabled", "extraAttributes")
+		look := pickKeys(action.ToSchema(NewActionContext(s)), "label", "icon", "iconPosition", "color", "variant", "outlined", "size", "badge", "badgeColor", "tooltip", "disabled", "extraAttributes")
 		triggers[button.key] = look
 	}
 	if len(triggers) == 0 {
@@ -252,13 +252,7 @@ func (w *ChartWidget) emptyState(s *Scope) any {
 	putString(state, "heading", w.emptyHeading)
 	putString(state, "description", w.emptyDescription)
 	putString(state, "icon", w.emptyIcon)
-	var actions []Map
-	for _, action := range w.emptyActions {
-		if action.IsVisible(nil, s) {
-			actions = append(actions, action.ToSchema(nil, s))
-		}
-	}
-	if len(actions) > 0 {
+	if actions := ActionSchemas(actionItems(w.emptyActions), NewActionContext(s)); len(actions) > 0 {
 		state["actions"] = actions
 	}
 	if w.emptyView != "" {
@@ -319,7 +313,7 @@ func (w *ChartWidget) Props(ctx *WidgetContext) (Map, error) {
 		if w.assistiveHTML {
 			m["assistiveContent"] = w.assistive
 		} else {
-			m["assistiveContent"] = escapeHTML(w.assistive)
+			m["assistiveContent"] = EscapeHTML(w.assistive)
 		}
 	}
 	if empty {

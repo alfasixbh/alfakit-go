@@ -29,8 +29,8 @@ func fixtureCommentsManager() *RelationManager {
 		Form(func(*Scope) *Form { return NewForm(NewTextarea("body").Required()) }).
 		Table(func(*Scope) *Table {
 			return NewTable(NewTextColumn("body")).
-				HeaderActions(NewRelationCreateAction("comment")).
-				RecordActions(NewRelationEditAction(), NewRelationDeleteAction())
+				HeaderActions(NewCreateAction()).
+				RecordActions(NewEditAction(), NewDeleteAction())
 		})
 }
 
@@ -51,7 +51,8 @@ func TestRelationManagerMatchesPHP(t *testing.T) {
 		{"id": int64(1), "post_id": int64(1), "body": "Nice post", "deleted_at": nil},
 		{"id": int64(2), "post_id": int64(1), "body": "Thanks", "deleted_at": nil},
 	}}
-	got, err := manager.Schema(context.Background(), NewScope("admin", PanelUser{Key: int64(1)}), comments, url.Values{})
+	owner := manager.Owner(nil, int64(1), comments, nil)
+	got, err := manager.Schema(context.Background(), NewScope("admin", PanelUser{Key: int64(1)}), owner, url.Values{})
 	if err != nil {
 		t.Fatal(err)
 	}

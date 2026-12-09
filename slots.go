@@ -51,8 +51,8 @@ func (s Slot) serialize(name, ownerKey string, ctx *SchemaContext, disabled bool
 				items = append(items, Map{"component": m})
 			}
 		case action != nil:
-			if action.IsVisible(ctx.Scope.Record, ctx.Scope) {
-				m := action.ToSchema(ctx.Scope.Record, ctx.Scope)
+			if action.IsVisible(NewActionContext(ctx.Scope).WithRecord(ctx.Scope.Record)) {
+				m := action.ToSchema(NewActionContext(ctx.Scope).WithRecord(ctx.Scope.Record))
 				if disabled {
 					m["disabled"] = true
 				}
@@ -77,8 +77,8 @@ func (s Slot) value(name, ownerKey string, ctx *SchemaContext) any {
 func actionsSchema(actions []*Action, s *Scope) any {
 	schemas := []Map{}
 	for _, action := range actions {
-		if action.IsVisible(s.Record, s) {
-			schemas = append(schemas, action.ToSchema(s.Record, s))
+		if action.IsVisible(NewActionContext(s).WithRecord(s.Record)) {
+			schemas = append(schemas, action.ToSchema(NewActionContext(s).WithRecord(s.Record)))
 		}
 	}
 	if len(schemas) == 0 {

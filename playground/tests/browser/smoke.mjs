@@ -21,7 +21,8 @@ const check = async (name, run) => {
     results.push(`FAIL ${name}: ${error.message.split('\n')[0]}`)
   }
 }
-const rows = () => page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.cells[0]?.innerText))
+// The first cell with text: rows start with a selection checkbox when the table has bulk actions.
+const rows = () => page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.cells].map((cell) => cell.innerText.trim()).find(Boolean)))
 const toast = (text) => page.locator('[data-sonner-toast]').filter({ hasText: text }).first().waitFor({ timeout: 5000 })
 const title = `Smoke ${Date.now()}`
 
@@ -91,7 +92,7 @@ await check('forged token', async () => {
 })
 await check('relationship column', async () => {
   await page.goto(`${base}/admin/posts?search=Ada+Admin`)
-  const authors = await page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => tr.cells[1]?.innerText))
+  const authors = await page.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.cells].map((cell) => cell.innerText.trim()).filter(Boolean)[1]))
   if (authors.length === 0 || !authors.every((text) => text.includes('Ada Admin'))) throw new Error(authors.join(','))
 })
 await check('second panel (read-only)', async () => {

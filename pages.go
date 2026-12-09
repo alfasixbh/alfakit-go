@@ -60,25 +60,40 @@ func infolistOf(resource Resource, s *Scope) *Infolist {
 	return nil
 }
 
+// hasViewPage reports whether the resource has a view page (an infolist).
+func hasViewPage(resource Resource) bool {
+	_, ok := resource.(Infolisted)
+	return ok
+}
+
 // canView reports whether the resource has a view page the scope's user may open for the
 // scope's record (PHP: `hasPage('view') && canView($record)`).
 func canView(resource Resource, s *Scope) bool {
 	return infolistOf(resource, s) != nil && Can(resource, AbilityView, s.WithOperation(OperationView))
 }
 
-// viewAction opens a record's view page.
-func (p *Panel) viewAction(resource Resource, s *Scope) *Action {
-	return NewViewAction(func(r *Record) string { return p.viewURL(resource, r) }).Label(s.T("actions.view.label"))
-}
-
-// editAction opens a record's edit page.
-func (p *Panel) editAction(resource Resource, s *Scope) *Action {
-	return NewEditAction(func(r *Record) string { return p.editURL(resource, r) }).Label(s.T("actions.edit.label"))
+// headerActionsFor are a resource page's header actions: the resource's own
+// (HeaderActioned), else "New …" on the list, View on the edit page (when the resource has
+// a view page) and Edit on the view page.
+func (p *Panel) headerActionsFor(resource Resource, page string, s *Scope) []ActionItem {
+	if _, ok := resource.(HeaderActioned); ok {
+		return headerActionsOf(resource, page, s)
+	}
+	switch page {
+	case "edit":
+		if hasViewPage(resource) {
+			return []ActionItem{NewViewAction()}
+		}
+		return nil
+	case "view":
+		return []ActionItem{NewEditAction()}
+	}
+	return headerActionsOf(resource, page, s)
 }
 
 // tableFor is the resource's table for a scope, with the panel's defaults: labels, row
-// links to the edit (or view) page, and View, Edit and Delete as row actions when the
-// resource sets none.
+// links to the edit (or view) page, View (with a view page), Edit and Delete as row actions
+// when the resource sets none, and the resource as the owner of its actions.
 func (p *Panel) tableFor(resource Resource, s *Scope) *Table {
 	table := resource.Table(s)
 	if table.modelLabel == "" {
@@ -97,15 +112,13 @@ func (p *Panel) tableFor(resource Resource, s *Scope) *Table {
 		table.RecordURL(func(r *Record) string { return p.viewURL(resource, r) })
 	}
 	if len(table.recordActions) == 0 {
-		if viewable {
-			table.recordActions = append(table.recordActions, p.viewAction(resource, s))
+		if hasViewPage(resource) {
+			table.recordActions = append(table.recordActions, NewViewAction())
 		}
-		if canUpdate {
-			table.recordActions = append(table.recordActions, p.editAction(resource, s))
-		}
-		if Can(resource, AbilityDelete, s) {
-			table.recordActions = append(table.recordActions, NewDeleteAction().Label(s.T("actions.delete.label")))
-		}
+		table.recordActions = append(table.recordActions, NewEditAction(), NewDeleteAction())
+	}
+	if table.actionOwner == nil {
+		table.actionOwner = p.resourceOwner(resource, nil)
 	}
 	return table
 }
@@ -127,16 +140,7 @@ func (p *Panel) list(r *web.Request) *web.Response {
 	}
 	block["key"], block["component"] = "table", "table"
 
-	headerActions := table.headerActions
-	if len(headerActions) == 0 && Can(resource, AbilityCreate, scope) {
-		headerActions = []*Action{NewCreateAction(resource.ModelLabel(), p.URL(resource.Slug()+"/create")).Label(scope.T("actions.create.label", "label", resource.ModelLabel()))}
-	}
-	actions := []Map{}
-	for _, action := range headerActions {
-		if action.IsVisible(nil, scope) {
-			actions = append(actions, action.ToSchema(nil, scope))
-		}
-	}
+	actions := ActionSchemas(p.headerActionsFor(resource, "list", scope), NewActionContext(scope).WithOwner(table.actionOwner))
 
 	token, err := PageContext{Panel: p.id, Resource: resource.Slug(), Page: "list", User: req.user.KeyString()}.Seal(r)
 	if err != nil {
@@ -180,15 +184,16 @@ func (p *Panel) create(r *web.Request) *web.Response {
 	}
 	title := scope.T("panel.resources.create.title", "label", resource.ModelLabel())
 
-	return p.render(scope, Map{
-		"class":       resource.Slug() + "/create",
-		"layout":      "app",
-		"title":       title,
-		"heading":     title,
-		"breadcrumbs": []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, {"label": scope.T("panel.resources.create.breadcrumb")}},
-		"content":     []Map{block},
-		"token":       token,
-	})
+	return p.render(scope, withoutEmpty(Map{
+		"class":         resource.Slug() + "/create",
+		"layout":        "app",
+		"title":         title,
+		"heading":       title,
+		"breadcrumbs":   []Map{{"label": upperFirst(PluralModelLabelOf(resource)), "url": listURL}, {"label": scope.T("panel.resources.create.breadcrumb")}},
+		"headerActions": ActionSchemas(p.headerActionsFor(resource, "create", scope), NewActionContext(scope).WithOwner(p.resourceOwner(resource, nil))),
+		"content":       []Map{block},
+		"token":         token,
+	}))
 }
 
 func (p *Panel) edit(r *web.Request) *web.Response {
@@ -216,11 +221,10 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 	name := RecordTitle(resource, record)
 	title := scope.T("panel.resources.edit.title", "label", name)
 	crumb := Map{"label": name}
-	headerActions := []Map{}
 	if canView(resource, scope) {
 		crumb["url"] = p.viewURL(resource, record)
-		headerActions = append(headerActions, p.viewAction(resource, scope).ToSchema(record, scope))
 	}
+	headerActions := ActionSchemas(p.headerActionsFor(resource, "edit", scope), NewActionContext(scope).WithOwner(p.resourceOwner(resource, record.Key)).WithRecord(record))
 	content, props, err := relationManagersBlock(r, resource, scope, record, []Map{block})
 	if err != nil {
 		return web.Fail(err)
@@ -272,10 +276,7 @@ func (p *Panel) view(r *web.Request) *web.Response {
 		infolist = built
 	}
 
-	headerActions := []Map{}
-	if Can(resource, AbilityUpdate, scope.WithOperation(OperationEdit)) {
-		headerActions = append(headerActions, p.editAction(resource, scope).ToSchema(record, scope))
-	}
+	headerActions := ActionSchemas(p.headerActionsFor(resource, "view", scope), NewActionContext(scope).WithOwner(p.resourceOwner(resource, record.Key)).WithRecord(record))
 	token, err := PageContext{Panel: p.id, Resource: resource.Slug(), Page: "view", Record: record.Key, User: req.user.KeyString()}.Seal(r)
 	if err != nil {
 		return web.Fail(err)

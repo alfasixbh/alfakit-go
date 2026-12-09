@@ -1,7 +1,6 @@
 package alfakit
 
 import (
-	"context"
 	"net/http"
 	"strings"
 
@@ -26,13 +25,7 @@ func (p *Panel) customPage(r *web.Request, page Page) *web.Response {
 	if widthed, ok := page.(PageWidthed); ok {
 		putString(m, "maxContentWidth", widthed.MaxContentWidth())
 	}
-	actions := []Map{}
-	for _, action := range pageHeaderActions(page, s) {
-		if action.IsVisible(nil, s) {
-			actions = append(actions, action.ToSchema(nil, s))
-		}
-	}
-	if len(actions) > 0 {
+	if actions := ActionSchemas(pageHeaderActions(page, s), NewActionContext(s)); len(actions) > 0 {
 		m["headerActions"] = actions
 	}
 	content, err := page.Content(s)
@@ -48,48 +41,20 @@ func (p *Panel) customPage(r *web.Request, page Page) *web.Response {
 	return p.render(s, m)
 }
 
-// pageAction runs a custom page's header action (`POST _alfakit/actions` with the page's
-// token).
-func (p *Panel) pageAction(r *web.Request, c PageContext, name string, data map[string]any) *web.Response {
+// locatePageAction finds a custom page's header action (`POST _alfakit/actions` with the
+// page's token). Page actions have no owner and no records.
+func (p *Panel) locatePageAction(r *web.Request, c PageContext, params actionParams) (*located, *web.Response) {
 	page := p.FindPage(strings.TrimPrefix(c.Page, customPagePrefix))
 	if page == nil {
-		return web.Abort(http.StatusNotFound)
+		return nil, web.Abort(http.StatusNotFound)
 	}
 	s := p.Scope(p.visit(r))
 	if !canAccessPage(page, s) {
-		return web.Abort(http.StatusForbidden)
+		return nil, web.Abort(http.StatusForbidden)
 	}
-	var action *Action
-	for _, candidate := range pageHeaderActions(page, s) {
-		if candidate.Name() == name {
-			action = candidate
-		}
+	if params.component != "" && params.component != "page" {
+		return nil, unresolved(params.action, params.component)
 	}
-	switch {
-	case action == nil || action.Handler() == nil:
-		return web.Abort(http.StatusNotFound)
-	case !action.IsVisible(nil, s):
-		return web.Abort(http.StatusForbidden)
-	}
-	result, err := action.Handler()(&ActionCall{Scope: s, Data: data, Source: noRecords{}, Request: r})
-	if err != nil {
-		return web.Fail(err)
-	}
-	notify(r, name, result.Notification)
-	if result.Redirect != "" {
-		return web.Redirect(result.Redirect)
-	}
-	return web.Back()
+	found := &located{siblings: pageHeaderActions(page, s), context: NewActionContext(s)}
+	return found.find(params)
 }
-
-// noRecords is the data source of a page's actions: pages have no records of their own.
-type noRecords struct{}
-
-func (noRecords) List(_ context.Context, _ ListQuery) ([]*Record, error)     { return nil, nil }
-func (noRecords) Count(_ context.Context, _ ListQuery) (int, error)          { return 0, nil }
-func (noRecords) Find(_ context.Context, _ any, _ []string) (*Record, error) { return nil, nil }
-func (noRecords) Create(_ context.Context, _ map[string]any) (any, error) {
-	return nil, ErrNotSupported
-}
-func (noRecords) Update(_ context.Context, _ any, _ map[string]any) error { return ErrNotSupported }
-func (noRecords) Delete(_ context.Context, _ any) error                   { return ErrNotSupported }

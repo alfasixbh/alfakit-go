@@ -45,6 +45,12 @@ func (p *Panel) Routes(route *routing.Router) {
 	panel.Middleware(panelAuth{panel: p}).Group(func(route *routing.Router) {
 		route.Get(p.URL(""), p.dashboardPage)
 		route.Get(p.URL("_alfakit/actions/modal"), p.modal)
+		route.Post(p.URL("_alfakit/actions/modal"), p.modal)
+		route.Get(p.URL("_alfakit/actions/download/{download}"), p.download)
+		route.Get(p.URL("_alfakit/notifications"), p.notificationsIndex)
+		route.Post(p.URL("_alfakit/notifications/read-all"), p.notificationsReadAll)
+		route.Post(p.URL("_alfakit/notifications/{notification}/read"), p.notificationRead)
+		route.Delete(p.URL("_alfakit/notifications"), p.notificationsDestroyAll)
 		route.Get(p.URL("_alfakit/global-search"), p.globalSearchEndpoint)
 		route.Get(p.URL("_alfakit/command-palette"), p.commandPaletteEndpoint)
 		route.Post(p.URL("_alfakit/schema/validate"), p.validateStep)
@@ -154,6 +160,13 @@ func (p *Panel) share(r *web.Request) (inertia.Props, error) {
 				shared[key] = inertia.Once(value).As("alfakit." + key + ":" + hashOf(value))
 			}
 		}
+	}
+	if v := p.visit(r); p.databaseNotifications && v.User != nil {
+		bell, err := p.notificationsBell(r, *v.User)
+		if err != nil {
+			return nil, err
+		}
+		shared["databaseNotifications"] = bell
 	}
 	return inertia.Props{
 		"alfakit":            shared,
