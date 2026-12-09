@@ -25,6 +25,8 @@ type PageContext struct {
 	Record   any    `json:"record,omitempty"`
 	User     string `json:"user"`
 	IssuedAt int64  `json:"issued_at"`
+	// Parent is a nested resource's parent record: `[parent slug, parent key]`.
+	Parent []any `json:"parent,omitempty"`
 }
 
 // Seal encrypts the context with the application's key, stamping the issue time.

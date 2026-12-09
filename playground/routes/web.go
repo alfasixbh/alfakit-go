@@ -16,6 +16,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	admin.Panel.Routes(route)
 	admin.Team.Routes(route)
+	admin.ReportsPanel.Routes(route)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

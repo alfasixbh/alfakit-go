@@ -35,6 +35,7 @@ await check('sign in', async () => {
   await page.goto(`${base}/admin/posts`)
 })
 await check('list', async () => {
+  await page.goto(`${base}/admin/posts`)
   await page.locator('tbody tr').first().waitFor()
   if ((await rows()).length === 0) throw new Error('no rows')
 })

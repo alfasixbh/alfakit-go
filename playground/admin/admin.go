@@ -28,7 +28,8 @@ var Panel = alfakit.NewPanel[models.User]("admin").
 	NavigationGroups("Content").
 	UserMenuItems(alfakit.NewMenuItem("Team panel").Icon("users").URL("/team")).
 	Page(Reports{}).
-	Resource(Posts{}, Drafts{})
+	Dashboard(Dashboard()).
+	Resource(Posts{}, Drafts{}, Comments{})
 
 // Team is a second panel at /team: the same posts, read-only, with its own theme and
 // sign-in page, to show that panels keep their own routes, tokens and navigation.
@@ -58,3 +59,15 @@ func updateProfile(ctx context.Context, user alfakit.PanelUser, data alfakit.Pro
 	_, err := db.Table("users").Where("id", "=", user.Key).Update(ctx, db.Values{"name": data.Name, "email": data.Email, "updated_at": date.Now(ctx)})
 	return err
 }
+
+// ReportsPanel is a third panel at /reports: a dashboard whose filters open in a slide-over and
+// are kept in the URL (`?filters[status]=draft`), so a filtered view can be shared.
+var ReportsPanel = alfakit.NewPanel[models.User]("reports").
+	Brand("Reports").
+	Login().
+	ErrorPage("Error").
+	Dashboard(alfakit.NewDashboard().Title("Reports").
+		Widgets(postStats().Lazy(false)).
+		FiltersAction(statusFilter).
+		PersistsFiltersInSession(false)).
+	Resource(ReadOnlyPosts{})

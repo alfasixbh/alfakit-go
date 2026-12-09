@@ -55,6 +55,23 @@ func (p *Panel) Routes(route *routing.Router) {
 		// own pages (`password-reset/reset/{token}`).
 		for _, resource := range p.resources {
 			slug := resource.Slug()
+			if nesting, ok := resource.(NestedResource); ok {
+				// Nested resources live under their parent's records: `/posts/{record}/comments`,
+				// `…/create`, `…/{childRecord}/edit`.
+				parent := nesting.Parent().Resource
+				bind := func(handler web.Handler) web.Handler {
+					return func(r *web.Request) *web.Response {
+						r.SetPathValue("resource", parent)
+						r.SetPathValue("child", slug)
+						return handler(r)
+					}
+				}
+				base := parent + "/{record}/" + slug
+				route.Get(p.URL(base), bind(p.nestedList))
+				route.Get(p.URL(base+"/create"), bind(p.nestedCreate))
+				route.Get(p.URL(base+"/{childRecord}/edit"), bind(p.nestedEdit))
+				continue
+			}
 			bind := func(handler web.Handler) web.Handler {
 				return func(r *web.Request) *web.Response {
 					r.SetPathValue("resource", slug)

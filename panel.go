@@ -223,6 +223,16 @@ func (p *Panel) Dashboard(dashboard *Dashboard) *Panel { p.dashboard = dashboard
 // WithoutDashboard removes the dashboard: the panel's root opens the first resource.
 func (p *Panel) WithoutDashboard() *Panel { p.dashboard = nil; return p }
 
+// Widgets sets the dashboard's widgets (bringing back a default dashboard after
+// WithoutDashboard).
+func (p *Panel) Widgets(widgets ...Widget) *Panel {
+	if p.dashboard == nil {
+		p.dashboard = NewDashboard()
+	}
+	p.dashboard.Widgets(widgets...)
+	return p
+}
+
 // RootView is the template the panel's pages render in on a first visit (default "app"):
 // it must load the frontend entry that calls `createAlfakit()`.
 func (p *Panel) RootView(view string) *Panel { p.rootView = view; return p }
@@ -607,17 +617,27 @@ func (p *Panel) homeURLOf() string {
 	switch {
 	case p.homeURL != "":
 		return p.homeURL
-	case p.dashboard != nil || len(p.resources) == 0:
+	case p.dashboard != nil || p.firstResource() == nil:
 		return p.URL("")
 	}
-	return p.URL(p.resources[0].Slug())
+	return p.URL(p.firstResource().Slug())
+}
+
+// firstResource is the first resource with pages of its own (not nested), or nil.
+func (p *Panel) firstResource() Resource {
+	for _, resource := range p.resources {
+		if !isNested(resource) {
+			return resource
+		}
+	}
+	return nil
 }
 
 func (p *Panel) hasGlobalSearch() bool {
 	if !p.globalSearch {
 		return false
 	}
-	return slices.ContainsFunc(p.resources, func(r Resource) bool { return len(globallySearchable(r)) > 0 })
+	return slices.ContainsFunc(p.resources, func(r Resource) bool { return !isNested(r) && len(globallySearchable(r)) > 0 })
 }
 
 func (p *Panel) hasCommandPalette() bool {
@@ -691,7 +711,7 @@ func (p *Panel) navigationItemsFor(s *Scope) []*NavigationItem {
 		if d.sort != nil {
 			sort = *d.sort
 		}
-		items = append(items, NewNavigationItem(d.titleFor(s)).Icon(cmpOr(d.icon, "layout-dashboard")).URL(p.URL("")).Sort(sort))
+		items = append(items, NewNavigationItem(d.titleFor(s)).Icon(cmpOr(d.navigationIcon, "layout-dashboard")).URL(p.URL("")).Sort(sort))
 	}
 	for _, page := range p.pages {
 		if registersNavigation(page) && canAccessPage(page, s) {
@@ -699,7 +719,8 @@ func (p *Panel) navigationItemsFor(s *Scope) []*NavigationItem {
 		}
 	}
 	for _, resource := range p.resources {
-		if !registersNavigation(resource) || !Can(resource, AbilityViewAny, s) {
+		// Nested resources are reached through their parent's records.
+		if isNested(resource) || !registersNavigation(resource) || !Can(resource, AbilityViewAny, s) {
 			continue
 		}
 		item := navigationItemOf(resource, upperFirst(PluralModelLabelOf(resource)), p.URL(resource.Slug()), s)

@@ -95,41 +95,6 @@ func SchemaBlock(s *Scope, components ...Component) Map {
 	return Map{"type": "Schema", "key": "content", "components": Schemas(components, s, "")}
 }
 
-// Dashboard is the page at the panel's root. Panels have one unless
-// Panel.WithoutDashboard is called; its content is empty until Content sets it.
-// PHP: Pages\Dashboard.
-type Dashboard struct {
-	title   string
-	icon    string
-	sort    *int
-	content func(s *Scope) ([]Map, error)
-}
-
-// NewDashboard returns a dashboard titled "Dashboard" (translated) with no content.
-func NewDashboard() *Dashboard { return &Dashboard{} }
-
-// Title sets the title (default: "Dashboard", translated).
-func (d *Dashboard) Title(title string) *Dashboard { d.title = title; return d }
-
-// NavigationIcon sets the navigation icon (default `layout-dashboard`).
-func (d *Dashboard) NavigationIcon(icon string) *Dashboard { d.icon = icon; return d }
-
-// NavigationSort orders the dashboard in the navigation (default -2: first).
-func (d *Dashboard) NavigationSort(sort int) *Dashboard { d.sort = &sort; return d }
-
-// Content builds the dashboard's content blocks per request (a widgets block, a table…).
-func (d *Dashboard) Content(content func(s *Scope) ([]Map, error)) *Dashboard {
-	d.content = content
-	return d
-}
-
-func (d *Dashboard) titleFor(s *Scope) string {
-	if d.title != "" {
-		return d.title
-	}
-	return s.T("panel.dashboard.title")
-}
-
 // pageTitle, pageNavigationLabel… read a page's optional interfaces.
 
 func pageHeading(page Page, s *Scope, title string) string {

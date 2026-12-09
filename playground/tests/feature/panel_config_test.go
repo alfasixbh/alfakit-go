@@ -332,7 +332,8 @@ func TestGlobalSearchAndTheCommandPalette(t *testing.T) {
 
 func TestTheDashboardAndACustomPage(t *testing.T) {
 	client, _ := panel(t)
-	samePage(t, client.Get("/admin").AssertOK().Prop[map[string]any]("page"),
+	// /admin's dashboard has widgets (widgets_test.go); /team keeps the default one.
+	samePage(t, client.Get("/team").AssertOK().Prop[map[string]any]("page"),
 		pagesFixture(t, "Dashboard.json", "default dashboard without widgets")["page"].(map[string]any))
 
 	res := client.Get("/admin/reports").AssertOK().

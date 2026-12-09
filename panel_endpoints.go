@@ -71,7 +71,7 @@ func (p *Panel) globalSearchEndpoint(r *web.Request) *web.Response {
 	s := p.Scope(p.visit(r))
 	for _, resource := range p.resources {
 		attributes := globallySearchable(resource)
-		if len(attributes) == 0 || !Can(resource, AbilityViewAny, s) {
+		if isNested(resource) || len(attributes) == 0 || !Can(resource, AbilityViewAny, s) {
 			continue
 		}
 		limit := 50
@@ -103,7 +103,7 @@ func (p *Panel) commandPaletteEndpoint(r *web.Request) *web.Response {
 	if p.commandPalette == nil || *p.commandPalette {
 		s := p.Scope(p.visit(r))
 		for _, resource := range p.resources {
-			if !Can(resource, AbilityCreate, s) {
+			if isNested(resource) || !Can(resource, AbilityCreate, s) {
 				continue
 			}
 			create = append(create, Map{

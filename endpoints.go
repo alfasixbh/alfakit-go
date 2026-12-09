@@ -76,7 +76,7 @@ func (p *Panel) action(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Abort(http.StatusBadRequest)
 	}
-	c, _, fail := p.openContext(r, body.Token)
+	c, user, fail := p.openContext(r, body.Token)
 	if fail != nil {
 		return fail
 	}
@@ -94,6 +94,16 @@ func (p *Panel) action(r *web.Request) *web.Response {
 		return web.Abort(http.StatusUnauthorized)
 	case strings.HasPrefix(c.Page, customPagePrefix):
 		return p.pageAction(r, c, body.Action, data)
+	case c.Page == pageDashboard:
+		return p.dashboardAction(r, body.Action, data)
+	case strings.HasPrefix(body.Component, relationManagerPrefix):
+		return p.relationManagerAction(r, c, user, body)
+	case c.Parent != nil:
+		return p.nestedAction(r, c, body)
+	case strings.HasPrefix(body.Component, "widget:"):
+		// Actions inside widgets (table widget rows, a chart's empty state) are not served
+		// yet: never run a resource's action for them.
+		return web.Abort(http.StatusNotFound)
 	}
 	req, fail := p.resolve(r, c.Resource)
 	if fail != nil {
@@ -210,9 +220,19 @@ func randomID() string {
 // modal is `GET _alfakit/actions/modal`: the confirmation modal of a row action.
 func (p *Panel) modal(r *web.Request) *web.Response {
 	query := r.URL.Query()
-	c, _, fail := p.openContext(r, query.Get("token"))
+	c, user, fail := p.openContext(r, query.Get("token"))
 	if fail != nil {
 		return fail
+	}
+	switch component := query.Get("component"); {
+	case c.Page == pageDashboard:
+		return p.dashboardModal(r)
+	case strings.HasPrefix(component, relationManagerPrefix):
+		return p.relationManagerModal(r, c, user)
+	case c.Parent != nil:
+		return p.nestedModal(r, c)
+	case strings.HasPrefix(component, "widget:"):
+		return web.Abort(http.StatusNotFound)
 	}
 	req, fail := p.resolve(r, c.Resource)
 	if fail != nil {

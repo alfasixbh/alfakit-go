@@ -11,33 +11,6 @@ import (
 // customPagePrefix marks a custom page's context token: `page:reports`.
 const customPagePrefix = "page:"
 
-// dashboardPage is `GET /{panel}`: the dashboard, or the first resource without one.
-func (p *Panel) dashboardPage(r *web.Request) *web.Response {
-	d := p.dashboard
-	if d == nil {
-		if len(p.resources) == 0 {
-			return web.Abort(http.StatusNotFound)
-		}
-		return web.Redirect(p.URL(p.resources[0].Slug()))
-	}
-	v := p.visit(r)
-	s := p.Scope(v)
-	content := []Map{}
-	if d.content != nil {
-		blocks, err := d.content(s)
-		if err != nil {
-			return web.Fail(err)
-		}
-		content = list(blocks)
-	}
-	token, err := PageContext{Panel: p.id, Page: pageDashboard, User: userKey(v)}.Seal(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	title := d.titleFor(s)
-	return p.render(s, Map{"class": pageDashboard, "layout": "app", "title": title, "heading": title, "content": content, "token": token})
-}
-
 // customPage is `GET /{panel}/{slug}` of a custom page.
 func (p *Panel) customPage(r *web.Request, page Page) *web.Response {
 	v := p.visit(r)
