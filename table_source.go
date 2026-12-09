@@ -3,6 +3,7 @@ package alfakit
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 
 	"go.laravel.com/date"
@@ -211,7 +212,7 @@ func (t *TableSource) Find(ctx context.Context, key any, with []string) (*Record
 func (t *TableSource) Create(ctx context.Context, attributes map[string]any) (any, error) {
 	values := db.Values{}
 	for column, value := range attributes {
-		values[column] = value
+		values[column] = columnValue(value)
 	}
 	if t.timestamps {
 		now := date.Now(ctx).UTC()
@@ -220,11 +221,25 @@ func (t *TableSource) Create(ctx context.Context, attributes map[string]any) (an
 	return db.Table(t.table).InsertGetID(ctx, values)
 }
 
+// columnValue is how a value is stored: lists and maps (repeaters, tags, key-values,
+// translations) as JSON text, as Laravel's `array` casts store them.
+func columnValue(value any) any {
+	switch value.(type) {
+	case []any, []string, map[string]any, map[string]string, []map[string]any:
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil
+		}
+		return string(encoded)
+	}
+	return value
+}
+
 // Update saves a record's attributes.
 func (t *TableSource) Update(ctx context.Context, key any, attributes map[string]any) error {
 	values := db.Values{}
 	for column, value := range attributes {
-		values[column] = value
+		values[column] = columnValue(value)
 	}
 	if t.timestamps {
 		values["updated_at"] = date.Now(ctx).UTC()

@@ -741,12 +741,20 @@ func (f *FileUpload) ToSchema(c *SchemaContext) Map {
 
 // DefaultState is the default paths, or none.
 func (f *FileUpload) DefaultState(*Scope) any {
-	paths := filePaths(f.baseDefault(nil))
-	return list(paths)
+	return pathList(filePaths(f.baseDefault(nil)))
 }
 
 // Hydrate reads the stored path (or paths, or their JSON) as a list.
-func (f *FileUpload) Hydrate(r *Record, _ *Scope) any { return list(filePaths(r.Get(f.StatePath()))) }
+func (f *FileUpload) Hydrate(r *Record, _ *Scope) any { return pathList(filePaths(r.Get(f.StatePath()))) }
+
+// pathList is paths as the state holds them: a list of any (as JSON decodes it).
+func pathList(paths []string) []any {
+	out := make([]any, len(paths))
+	for i, path := range paths {
+		out[i] = path
+	}
+	return out
+}
 
 // Dehydrate saves a list of paths, or one path (null when none) for a single file.
 // Temporary uploads become stored paths when the form is saved.
@@ -765,7 +773,7 @@ func (f *FileUpload) Dehydrate(value any, s *Scope) (any, bool) {
 		paths = append(paths, path)
 	}
 	if f.multiple {
-		return list(paths), f.keep(s)
+		return pathList(paths), f.keep(s)
 	}
 	if len(paths) == 0 {
 		return nil, f.keep(s)
@@ -785,7 +793,7 @@ func (f *FileUpload) stored(s *Scope) []string {
 func (f *FileUpload) Rules(s *Scope) FieldRules {
 	own := []Rule{NewRule("array", rule.Func(func(_ context.Context, field validation.Field) error {
 		switch field.Value.(type) {
-		case nil, string, []any:
+		case nil, string, []any, []string:
 			return nil
 		}
 		return &validation.Failure{Rule: "array"}
