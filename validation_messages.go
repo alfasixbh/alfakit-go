@@ -143,7 +143,24 @@ func (r translatedRule) translate(err error, field validation.Field) error {
 	}
 	translated := *failure
 	translated.Message = line
+	translated.Replace = caseVariants(line, failure.Replace)
 	return &translated
+}
+
+// caseVariants adds `:Other` and `:OTHER` for each placeholder a line writes that way, as
+// Laravel replaces them (Laravel Go does so for `:attribute` only).
+func caseVariants(line string, replace map[string]string) map[string]string {
+	out := make(map[string]string, len(replace))
+	for name, value := range replace {
+		out[name] = value
+		if capital := upperFirst(name); capital != name && strings.Contains(line, ":"+capital) {
+			out[capital] = upperFirst(value)
+		}
+		if upper := strings.ToUpper(name); upper != name && strings.Contains(line, ":"+upper) {
+			out[upper] = strings.ToUpper(value)
+		}
+	}
+	return out
 }
 
 func (r translatedRule) Implicit() bool {

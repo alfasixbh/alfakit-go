@@ -178,11 +178,14 @@ Playwright comes from `~/Herd/alfakit/e2e` (read-only use).
   message of its own gets the language's template for its rule (`rule.<kind>` first, as
   Laravel looks it up), and Laravel Go fills in `:attribute` (the field's label, as PHP's
   `validationAttribute` defaults to it) and the rule's values. The wrapper keeps `Implicit`,
-  `Bail`, `ResolveField`, `EachSpec` and `UnwrapRules`. Rules Laravel Lang has no line for
-  (Laravel Go's own, such as `after_today`), English, and failures with their own message
-  stay as Laravel Go or AlfaKit wrote them. The `attributes` and `custom` lines are not used.
-  The authentication pages wrap their rules the same way and label their fields with the
-  same keys as PHP's pages.
+  `Bail`, `ResolveField`, `EachSpec` and `UnwrapRules`, and adds `:Other`/`:OTHER` values for
+  lines that capitalise a placeholder (Laravel Go does that for `:attribute` only). Laravel
+  Go's own rules that Laravel Lang has no line for (`after_today`, `before_today`,
+  `today_or_after`, `today_or_before`, `allowed_keys`, `required_keys`), English, and
+  failures with their own message stay as Laravel Go or AlfaKit wrote them. The `attributes`
+  and `custom` lines are not used. The authentication pages and the locale endpoint wrap
+  their rules the same way; the authentication pages label their fields with the same keys
+  as PHP's pages. Items of `rule.Each` are named by their path (`tags.1`) in every language.
 - **Errors and flash.** Invalid forms answer `web.InvalidErrors(errors)`: Inertia visits are
   redirected back with the errors in the session, JSON requests get a 422. Toasts and the
   action result go through `inertia.Flash` (`notify` in `endpoints.go`).

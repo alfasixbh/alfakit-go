@@ -46,7 +46,8 @@ func (p *Panel) switchLocale(r *web.Request) *web.Response {
 	for _, locale := range p.localization.all() {
 		codes = append(codes, locale.Code())
 	}
-	errors, err := validation.Validate(r, &form, rule.Field(&form.Locale, rule.Required, rule.In(codes...)))
+	t := p.Scope(p.visit(r)).Translator()
+	errors, err := validation.Validate(r, &form, rule.Field(&form.Locale, TranslateRules(t, rule.Required, rule.In(codes...))...))
 	if err != nil {
 		return web.Fail(err)
 	}

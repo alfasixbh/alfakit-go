@@ -180,3 +180,20 @@ func TestTranslatedRulesKeepTheirKind(t *testing.T) {
 		"email":  {fill(ar["email"], "attribute", "البريد")},
 	})
 }
+
+// TestValidationMessagesCapitalisePlaceholders checks `:Other` in a line (Turkish
+// `missing_if`): Laravel capitalises the value, as it does `:Attribute`.
+func TestValidationMessagesCapitalisePlaceholders(t *testing.T) {
+	missing := rule.Func(func(context.Context, validation.Field) error {
+		return &validation.Failure{Rule: "missing_if", Replace: map[string]string{"other": "durum", "value": "taslak"}}
+	})
+	invalid, err := ValidateIn(context.Background(), NewTranslator("tr"), map[string]any{"slug": "x"},
+		map[string]FieldRules{"slug": {Label: "Kısa ad", Rules: []Rule{{Check: missing}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fill(laravelLang(t, "tr")["missing_if"], "attribute", "kısa ad", "other", "durum", "value", "taslak")
+	if got := FirstMessages(invalid)["slug"]; got != want || strings.Contains(got, ":") {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

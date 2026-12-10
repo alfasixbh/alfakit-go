@@ -14,7 +14,7 @@ release (v0.2, v0.3) may change the API.
   `lang/<locale>/validation.php`: Laravel's messages in every language AlfaKit ships, from
   Laravel Lang (laravel-lang/lang 15.37.4, MIT; `lang/validation/<locale>.json`, regenerated
   by `lang/generate.php` with `LARAVEL_LANG_PATH`). Forms, the schema validate endpoint,
-  editable columns, tags items and the authentication pages use them; a line a language
+  editable columns, tags items, the authentication pages and the locale endpoint use them; a line a language
   lacks, and English, stay Laravel Go's. Fields are named by their labels.
 - `ValidateIn(ctx, translator, data, rules)` (`Validate` in a language),
   `Translator.ValidationMessage(rule, kind)` and `TranslateRules(translator, rules...)` for
