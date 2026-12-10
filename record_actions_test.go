@@ -1,6 +1,9 @@
 package alfakit
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // fxHeaderResource returns DeleteAction, EditAction and ViewAction from HeaderActions for
 // every page but the list, as a fresh app following the docs does.
@@ -74,7 +77,7 @@ func TestEditableCellsAreDisabledWithoutUpdate(t *testing.T) {
 		for _, name := range []string{"is_featured", "status"} {
 			cell, _ := cells[name].(Map)
 			disabled := cell != nil && cell["disabled"] == true
-			if want := row["key"] == "1" || row["key"] == int64(1); disabled != want {
+			if want := fmt.Sprint(row["key"]) == "1"; disabled != want {
 				t.Errorf("record %v, %s: disabled %v, want %v", row["key"], name, disabled, want)
 			}
 		}
