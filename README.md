@@ -189,7 +189,7 @@ Register it with `Resource(PostResource{})` on the panel (the generator does thi
 | Relation managers (has-many, belongs-to-many), widgets and the dashboard, custom pages | Ported |
 | Panel configuration: themes, colours, fonts, navigation, user menu, several panels, global search, command palette | Ported |
 | Authentication: sign-in, registration, email verification, password reset, profile | Ported |
-| Languages and RTL: 13 language packs, switcher, currency and timezone | Ported; Laravel's rule messages and dates are English |
+| Languages and RTL: 13 language packs, switcher, currency and timezone | Ported; dates are English |
 | Generators | Install, panel, resource, relation manager, page, widget, user, doctor |
 | Renderers | React, Vue and Svelte (`--renderer`), each tested with the playground's browser walkthroughs and a fresh application |
 | MFA, tenancy, import and export, plugins, clusters, real-time broadcasting, table tabs and saved views | Not yet |
@@ -203,7 +203,7 @@ The full list is on the [feature parity page](https://alfakit.dev/docs/go/parity
 - Closures receive what they need as arguments (`*Scope`, `*Record`, `*StateUpdate`) instead of
   PHP's injected `$record`, `$get` and `$set`; schemas are built per request.
 - Authorisation is a resource's `Can` per ability, not policies. Validation uses Laravel Go's
-  rules, whose messages are English.
+  rules; their messages are translated from Laravel Lang.
 - The panel advertises only the internal endpoints it serves; deferred schemas, table totals,
   saved views, spreadsheet cells, page calls, undo, saved dashboard layouts, edit conflicts,
   chunked uploads and customisable shortcuts are not served yet, and the renderer hides them.
