@@ -119,5 +119,5 @@ func (f *Form) ValidateOnly(ctx context.Context, data map[string]any, s *Scope, 
 		}
 		rules[path] = field.Rules(s)
 	}
-	return Validate(ctx, input, rules)
+	return ValidateIn(ctx, translatorOf(s), input, rules)
 }

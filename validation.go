@@ -114,13 +114,22 @@ func (r FieldRules) checks() []validation.Rule {
 type Errors = validation.Errors
 
 // Validate checks data, keyed by state path (nested maps for dotted paths), against each
-// field's rules with Laravel Go's validator, so messages are Laravel's own.
+// field's rules with Laravel Go's validator, so messages are Laravel's own, in English.
+// [ValidateIn] gives them in a language.
 //
 // Laravel Go validates structs. A form is described at runtime, so Validate builds a struct
 // type for it with reflect.StructOf: one `any` field per state path, tagged with the path's
 // JSON name, nested for dotted paths. The second result is a rule that could not run (such
 // as a failed query), not invalid data.
 func Validate(ctx context.Context, data map[string]any, rules map[string]FieldRules) (Errors, error) {
+	return ValidateIn(ctx, Translator{}, data, rules)
+}
+
+// ValidateIn is [Validate] with Laravel's messages in the translator's language (the
+// request's: `scope.Translator()`), as PHP reads them from the app's
+// `lang/<locale>/validation.php`; a line the language lacks stays English. Fields are named
+// by their labels.
+func ValidateIn(ctx context.Context, t Translator, data map[string]any, rules map[string]FieldRules) (Errors, error) {
 	paths := make([]string, 0, len(rules))
 	for path, field := range rules {
 		if field.Required || len(field.Rules) > 0 {
@@ -148,7 +157,7 @@ func Validate(ctx context.Context, data map[string]any, rules map[string]FieldRu
 				pass = append(pass, path)
 			}
 		}
-		failed, err := validatePass(ctx, data, rules, pass)
+		failed, err := validatePass(ctx, t, data, rules, pass)
 		if err != nil {
 			return nil, err
 		}
@@ -168,7 +177,7 @@ func hasDescendant(paths []string, path string) bool {
 	return false
 }
 
-func validatePass(ctx context.Context, data map[string]any, rules map[string]FieldRules, paths []string) (Errors, error) {
+func validatePass(ctx context.Context, t Translator, data map[string]any, rules map[string]FieldRules, paths []string) (Errors, error) {
 	tree := buildTree(paths)
 	target := reflect.New(tree.structType())
 	tree.fill(target.Elem(), data)
@@ -178,7 +187,7 @@ func validatePass(ctx context.Context, data map[string]any, rules map[string]Fie
 		field := rules[path]
 		specs = append(specs, fieldSpec{
 			ptr:   tree.pointer(target.Elem(), strings.Split(path, ".")),
-			rules: field.checks(),
+			rules: translateRules(t, field.checks()),
 			label: forSentence(field.Label),
 		})
 	}

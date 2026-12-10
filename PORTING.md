@@ -75,7 +75,9 @@ idiomatic Go.
     verification and profile pages), `auth_endpoints.go` (their routes and form actions).
   - languages: `localization.go` (locales, direction, the switcher, resolving the request's
     locale), `i18n.go` (`Translator`, `T`, `Choice`); `lang/*.json` are AlfaKit's PHP strings,
-    regenerated with `ALFAKIT_PATH=~/Herd/alfakit php lang/generate.php`.
+    regenerated with `ALFAKIT_PATH=~/Herd/alfakit php lang/generate.php`;
+    `validation_messages.go` and `lang/validation/*.json` are Laravel's validation messages
+    from Laravel Lang (see "Validation messages").
 - `*_test.go` at the root compare with the PHP fixtures in `testdata/fixtures/<area>/`
   (see `testdata/README.md`).
 - `playground/`: a Laravel Go app using the module through a `replace` directive (SQLite
@@ -164,6 +166,23 @@ Playwright comes from `~/Herd/alfakit/e2e` (read-only use).
   (`max:120`, compared with the fixtures' `validationRules`). `Validate` builds a struct type
   at runtime (one `any` field per state path, nested for dots) so `validation.Validator` runs
   and messages are Laravel's own.
+- **Validation messages** follow the request's language (`ValidateIn(ctx, scope.Translator(),
+  …)`; `Validate` is English). PHP reads them from the app's `lang/<locale>/validation.php`,
+  which AlfaKit's docs have users publish from Laravel Lang (`php artisan lang:add ar`);
+  AlfaKit's own packs have none. The Go module embeds the same lines:
+  `lang/validation/<locale>.json` for every shipped language but English, the keys of
+  Laravel's `validation.php` (`required`, `max.string`) from laravel-lang/lang's
+  `locales/<locale>/php.json` (MIT, `lang/validation/LICENSE`), written by `lang/generate.php`
+  when `LARAVEL_LANG_PATH` names an installed laravel-lang/lang. Laravel Go's validator has no
+  message hook, so each rule is wrapped (`validation_messages.go`): a `*Failure` without a
+  message of its own gets the language's template for its rule (`rule.<kind>` first, as
+  Laravel looks it up), and Laravel Go fills in `:attribute` (the field's label, as PHP's
+  `validationAttribute` defaults to it) and the rule's values. The wrapper keeps `Implicit`,
+  `Bail`, `ResolveField`, `EachSpec` and `UnwrapRules`. Rules Laravel Lang has no line for
+  (Laravel Go's own, such as `after_today`), English, and failures with their own message
+  stay as Laravel Go or AlfaKit wrote them. The `attributes` and `custom` lines are not used.
+  The authentication pages wrap their rules the same way and label their fields with the
+  same keys as PHP's pages.
 - **Errors and flash.** Invalid forms answer `web.InvalidErrors(errors)`: Inertia visits are
   redirected back with the errors in the session, JSON requests get a 422. Toasts and the
   action result go through `inertia.Flash` (`notify` in `endpoints.go`).
@@ -273,7 +292,8 @@ cases you skip with the reason.
 - Tables format dates, numbers and money with the layout area's helpers and the scope's
   `Formatting` (a column's own locale or timezone wins); one clock, `Scope.Now()`.
 - Table, filter and summary default texts are translation keys resolved with the scope's
-  translator; the select column's "The selected … is invalid." is the validator's (English).
+  translator; the select column's "The selected … is invalid." is Laravel's `in` message in
+  the scope's language.
 - Relationship selects load every option, on the page and again when validating a submit.
 - The panel prop (`alfakit`): tenancy, MFA, plugins, render hooks
   other than the credit footer, SPA prefetch, the dashboard's widgets and its saved layout,
@@ -331,9 +351,8 @@ cases you skip with the reason.
 - Forms: AlfaKit's own field texts (key-value labels, boolean Yes/No, repeater and builder
   add labels, modal table select, upload types and errors, rich editor colours, slider and
   builder limits, the icon picker) are translation keys resolved with the scope's translator.
-  Laravel's own rule messages (`in`, `max.array`, `required`, …) come from Laravel Go's
-  validator, which has no translations: they are English in every locale (PHP reads them
-  from the app's `validation` language file). The options endpoint's "Select field not
+  Laravel's own rule messages (`in`, `max.array`, `required`, …) follow the request's
+  language: see "Validation messages" below. The options endpoint's "Select field not
   found." is a literal in PHP too. Still English: Select's language and currency option
   names (PHP asks Intl for display names in the locale). Dates and floats in forms use the shared `PHPDate` and
   `phpFloat`.

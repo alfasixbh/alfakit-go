@@ -137,6 +137,12 @@ func text(data map[string]any, key string) string {
 	return strings.TrimSpace(value)
 }
 
+// authField is a field of an authentication form: its rules' messages in the request's
+// language, and the field named by its label, as PHP's pages label them.
+func authField(t Translator, ptr *string, labelKey string, rules ...validation.Rule) rule.FieldRules {
+	return rule.Field(ptr, TranslateRules(t, rules...)...).Label(forSentence(t.T(labelKey)))
+}
+
 // secret is a submitted password as typed (passwords are not trimmed).
 func secret(data map[string]any, key string) string {
 	value, _ := data[key].(string)
@@ -160,7 +166,7 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 			Email    string `json:"email"`
 			Password string `json:"password"`
 		}{text(data, "email"), secret(data, "password")}
-		if errs, err := validation.Validate(r, &form, rule.Field(&form.Email, rule.Required, rule.Email), rule.Field(&form.Password, rule.Required)); err != nil || len(errs) > 0 {
+		if errs, err := validation.Validate(r, &form, authField(t, &form.Email, "auth.login.email", rule.Required, rule.Email), authField(t, &form.Password, "auth.login.password", rule.Required)); err != nil || len(errs) > 0 {
 			return invalid(errs, err)
 		}
 		// Five failed attempts a minute per panel, email and address, as in PHP.
@@ -200,9 +206,9 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 			PasswordConfirmation string `json:"password_confirmation"`
 		}{text(data, "name"), text(data, "email"), secret(data, "password"), secret(data, "password_confirmation")}
 		errs, err := validation.Validate(r, &form,
-			rule.Field(&form.Name, rule.Required, rule.Max(255)),
-			rule.Field(&form.Email, rule.Required, rule.Email, rule.Max(255), p.users.uniqueEmail(r, false)),
-			rule.Field(&form.Password, rule.Required, rule.Min(8), hash.Password, rule.Confirmed),
+			authField(t, &form.Name, "auth.register.name", rule.Required, rule.Max(255)),
+			authField(t, &form.Email, "auth.register.email", rule.Required, rule.Email, rule.Max(255), p.users.uniqueEmail(r, false)),
+			authField(t, &form.Password, "auth.register.password", rule.Required, rule.Min(8), hash.Password, rule.Confirmed),
 		)
 		if err != nil || len(errs) > 0 {
 			return invalid(errs, err)
@@ -221,7 +227,7 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 		form := struct {
 			Email string `json:"email"`
 		}{text(data, "email")}
-		if errs, err := validation.Validate(r, &form, rule.Field(&form.Email, rule.Required, rule.Email)); err != nil || len(errs) > 0 {
+		if errs, err := validation.Validate(r, &form, authField(t, &form.Email, "auth.password_reset.request.email", rule.Required, rule.Email)); err != nil || len(errs) > 0 {
 			return invalid(errs, err)
 		}
 		send := p.auth.passwordReset
@@ -242,9 +248,9 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 			PasswordConfirmation string `json:"password_confirmation"`
 		}{text(data, "token"), text(data, "email"), secret(data, "password"), secret(data, "password_confirmation")}
 		errs, err := validation.Validate(r, &form,
-			rule.Field(&form.Token, rule.Required),
-			rule.Field(&form.Email, rule.Required, rule.Email),
-			rule.Field(&form.Password, rule.Required, rule.Min(8), hash.Password, rule.Confirmed),
+			rule.Field(&form.Token, TranslateRules(t, rule.Required)...),
+			authField(t, &form.Email, "auth.password_reset.reset.email", rule.Required, rule.Email),
+			authField(t, &form.Password, "auth.password_reset.reset.password", rule.Required, rule.Min(8), hash.Password, rule.Confirmed),
 		)
 		if err != nil || len(errs) > 0 {
 			return invalid(errs, err)
@@ -268,11 +274,11 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 			PasswordConfirmation string `json:"password_confirmation"`
 		}{text(data, "name"), text(data, "email"), secret(data, "password"), secret(data, "password_confirmation")}
 		fields := []validation.FieldRules{
-			rule.Field(&form.Name, rule.Required, rule.Max(255)),
-			rule.Field(&form.Email, rule.Required, rule.Email, rule.Max(255), p.users.uniqueEmail(r, true)),
+			authField(t, &form.Name, "auth.profile.name", rule.Required, rule.Max(255)),
+			authField(t, &form.Email, "auth.profile.email", rule.Required, rule.Email, rule.Max(255), p.users.uniqueEmail(r, true)),
 		}
 		if form.Password != "" {
-			fields = append(fields, rule.Field(&form.Password, rule.Min(8), hash.Password, rule.Confirmed))
+			fields = append(fields, authField(t, &form.Password, "auth.profile.password", rule.Min(8), hash.Password, rule.Confirmed))
 		}
 		if errs, err := validation.Validate(r, &form, fields...); err != nil || len(errs) > 0 {
 			return invalid(errs, err)

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"go.laravel.com/validation"
 )
 
 // Editable cells: ToggleColumn, CheckboxColumn, TextInputColumn and SelectColumn. The
@@ -507,7 +509,11 @@ func (c *SelectColumn) validateChoice(state any, ctx *columnContext) string {
 			return ""
 		}
 	}
-	return "The selected " + strings.ToLower(c.LabelText()) + " is invalid."
+	label := strings.ToLower(c.LabelText())
+	if line, ok := translatorOf(ctx.scope).ValidationMessage("in", validation.Text); ok {
+		return replacePlaceholders(line, []string{"attribute", label})
+	}
+	return "The selected " + label + " is invalid."
 }
 
 // TableError is a refused table request: Status is the HTTP status the endpoints answer
@@ -554,7 +560,7 @@ func (t *Table) UpdateCell(ctx context.Context, source DataSource, s *Scope, nam
 	}
 	state = edit.castState(state)
 	if len(edit.rules) > 0 {
-		invalid, err := Validate(ctx, map[string]any{"state": state}, map[string]FieldRules{"state": {Label: strings.ToLower(column.LabelText()), Rules: edit.rules}})
+		invalid, err := ValidateIn(ctx, translatorOf(s), map[string]any{"state": state}, map[string]FieldRules{"state": {Label: strings.ToLower(column.LabelText()), Rules: edit.rules}})
 		if err != nil {
 			return nil, err
 		}

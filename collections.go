@@ -148,17 +148,17 @@ func (f *TagsInput) Dehydrate(value any, s *Scope) (any, bool) {
 func (f *TagsInput) Rules(s *Scope) FieldRules {
 	own := []Rule{NewRule("array", isArray)}
 	if len(f.nestedRules) > 0 {
-		own = append(own, Rule{Check: eachItem(f.LabelText(), f.nestedRules)})
+		own = append(own, Rule{Check: eachItem(s, f.LabelText(), f.nestedRules)})
 	}
 	return f.baseRules(s, own...)
 }
 
 // eachItem checks every item of a list with rules; the message names the field.
-func eachItem(label string, rules []Rule) validation.Rule {
+func eachItem(s *Scope, label string, rules []Rule) validation.Rule {
 	return rule.Func(func(ctx context.Context, field validation.Field) error {
 		items, _ := field.Value.([]any)
 		for _, item := range items {
-			failed, err := Validate(ctx, map[string]any{"item": item}, map[string]FieldRules{"item": {Label: label, Rules: rules}})
+			failed, err := ValidateIn(ctx, translatorOf(s), map[string]any{"item": item}, map[string]FieldRules{"item": {Label: label, Rules: rules}})
 			if err != nil {
 				return err
 			}
