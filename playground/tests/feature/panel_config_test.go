@@ -251,6 +251,52 @@ func TestTheProfilePage(t *testing.T) {
 	}).AssertRedirect("/admin/profile")
 }
 
+// TestChangingTheEmailAsksForVerification: a new email address must be verified again (PHP's
+// EditProfile, for a MustVerifyEmail user): the user is unverified, the link is queued to the
+// new address and the panel asks for it. Saving the same address keeps the user verified.
+func TestChangingTheEmailAsksForVerification(t *testing.T) {
+	// Signed in through the login page (ActingAs pins the user as it was, without reading it
+	// again on later requests).
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user := client.Create(factories.User, func(u *models.User) { u.Name = "Ada Admin"; u.Password = mustHash(t, client, "password") })
+	if location := signInWith(t, client, user.Email, "password"); !strings.HasSuffix(location, "/admin") {
+		t.Fatalf("signing in went to %q", location)
+	}
+	profile := token(t, client, "/admin/profile")
+
+	// The same address: still verified, nothing sent.
+	visit(t, client.WithoutRedirects(), "/admin/_alfakit/actions", map[string]any{
+		"token": profile, "action": "save", "data": map[string]any{"name": "Ada Lovelace", "email": user.Email},
+	}).AssertRedirect("/admin/profile")
+	if sent := emails.Queued[auth.VerificationEmail](); len(sent) != 0 {
+		t.Fatalf("%d verification emails queued without an email change", len(sent))
+	}
+	client.WithoutRedirects().Get("/admin").AssertOK()
+
+	// A new address (with the current password).
+	visit(t, client.WithoutRedirects(), "/admin/_alfakit/actions", map[string]any{
+		"token": profile, "action": "save", "data": map[string]any{"name": "Ada Lovelace", "email": "ada@new.example.com", "current_password": "password"},
+	}).AssertRedirect("/admin/profile")
+	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "email": "ada@new.example.com", "email_verified_at": nil})
+	sent := emails.Queued[auth.VerificationEmail]()
+	if len(sent) != 1 {
+		t.Fatalf("%d verification emails queued after the email change, want 1", len(sent))
+	}
+	if to := sent[0].To; len(to) != 1 || to[0].Email != "ada@new.example.com" {
+		t.Errorf("verification email sent to %+v", to)
+	}
+	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/email-verification/prompt")
+	client.WithoutRedirects().Get("/admin/profile").AssertRedirect("/admin/email-verification/prompt")
+
+	// The link is the new address's: it verifies the user (and goes back to the profile page
+	// the prompt interrupted).
+	link, _ := url.Parse(sent[0].Mailable.URL)
+	client.WithoutRedirects().Get(link.RequestURI()).AssertRedirect("/admin/profile")
+	client.AssertDatabaseMissing("users", db.Values{"id": user.ID, "email_verified_at": nil})
+	client.WithoutRedirects().Get("/admin").AssertOK()
+}
+
 // TestGuestTokens checks who may use which token: a guest runs only the authentication
 // pages' actions, and a signed-in user's token is refused to a guest.
 func TestGuestTokens(t *testing.T) {

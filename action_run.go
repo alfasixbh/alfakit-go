@@ -90,6 +90,13 @@ func (c *ActionCall) Context() context.Context {
 	return c.Scope.Context()
 }
 
+// report hands an error the action recovered from to the application's error reporting.
+func (c *ActionCall) report(err error) {
+	if c.Request != nil {
+		c.Request.Report(err)
+	}
+}
+
 // Notify sends a toast.
 func (c *ActionCall) Notify(n *Notification) { c.Notifications.Send(n) }
 

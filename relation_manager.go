@@ -63,7 +63,8 @@ func (m *RelationManager) ModelLabels(singular, plural string) *RelationManager 
 	return m
 }
 
-// RecordTitleAttribute names a related record in modal headings.
+// RecordTitleAttribute names a related record in modal headings, and in the Associate and
+// Attach selects when the relationship declares no title column.
 func (m *RelationManager) RecordTitleAttribute(attribute string) *RelationManager {
 	m.recordTitleAttribute = attribute
 	return m
@@ -210,8 +211,14 @@ func ownerFor(ctx context.Context, resource Resource, m *RelationManager, s *Sco
 		return nil, err
 	}
 	var options []Option
-	if attacher, ok := related.(AttachingSource); ok && m.offersRecords(s) {
-		if options, err = attacher.Attachable(ctx, "", 0); err != nil {
+	if m.offersRecords(s) {
+		switch attacher := related.(type) {
+		case *RelatedSource:
+			options, err = attacher.attachableTitled(ctx, m.recordTitleAttribute, "", 0)
+		case AttachingSource:
+			options, err = attacher.Attachable(ctx, "", 0)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}

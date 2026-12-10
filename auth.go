@@ -81,6 +81,7 @@ type userFuncs struct {
 	sendVerify    func(r *web.Request, route string, send SendLink) error
 	verifyEmail   func(r *web.Request) error
 	emailVerified func(r *web.Request) bool
+	reverify      func(r *web.Request, route string, send SendLink) error
 	uniqueEmail   func(r *web.Request, ignoreCurrent bool) validation.Rule
 }
 
@@ -126,15 +127,7 @@ func userFuncsFor[U auth.Authenticatable, P interface {
 			if user == nil {
 				return auth.ErrUnauthenticated
 			}
-			verifiable, err := mustVerifyEmail(user)
-			if err != nil || verifiable.HasVerifiedEmail() {
-				return err
-			}
-			link, err := urls.TemporarySignedRoute(r, route, verificationLifetime, "id", verifiable.AuthIdentifier(), "hash", emailHash(verifiable.EmailForVerification()))
-			if err != nil {
-				return err
-			}
-			return send(r.Context(), panelUser(user), link)
+			return sendVerification(r, user, panelUser(user), route, send)
 		},
 		verifyEmail: func(r *web.Request) error {
 			user := r.User[U]()
@@ -152,6 +145,31 @@ func userFuncsFor[U auth.Authenticatable, P interface {
 				return nil
 			}
 			return model.Update(r.Context(), user, db.Values{"email_verified_at": date.Now(r.Context())})
+		},
+		// reverify reloads the signed-in user after the application's profile update wrote
+		// it (r.User is a copy loaded before the update, with the old email), clears
+		// email_verified_at and sends the link to the new address, as PHP's EditProfile does
+		// for a MustVerifyEmail user whose email changed. A user type without
+		// auth.MustVerifyEmail is left alone, as PHP's. A failed send is reported: the user
+		// is unverified by then, and the prompt resends.
+		reverify: func(r *web.Request, route string, send SendLink) error {
+			user := r.User[U]()
+			if user == nil {
+				return auth.ErrUnauthenticated
+			}
+			if err := model.Refresh(r.Context(), user); err != nil {
+				return err
+			}
+			if _, err := mustVerifyEmail(user); err != nil {
+				return nil
+			}
+			if err := model.Update(r.Context(), user, db.Values{"email_verified_at": nil}); err != nil {
+				return err
+			}
+			if err := sendVerification(r, user, panelUser(user), route, send); err != nil {
+				r.Report(err)
+			}
+			return nil
 		},
 		emailVerified: func(r *web.Request) bool {
 			user := r.User[U]()
@@ -180,6 +198,19 @@ func mustVerifyEmail[U any](user *U) (auth.MustVerifyEmail, error) {
 		return nil, fmt.Errorf("alfakit: email verification needs %T to implement auth.MustVerifyEmail (HasVerifiedEmail and EmailForVerification)", *user)
 	}
 	return verifiable, nil
+}
+
+// sendVerification sends a user who has not verified their email the verification link.
+func sendVerification[U any](r *web.Request, user *U, to PanelUser, route string, send SendLink) error {
+	verifiable, err := mustVerifyEmail(user)
+	if err != nil || verifiable.HasVerifiedEmail() {
+		return err
+	}
+	link, err := urls.TemporarySignedRoute(r, route, verificationLifetime, "id", verifiable.AuthIdentifier(), "hash", emailHash(verifiable.EmailForVerification()))
+	if err != nil {
+		return err
+	}
+	return send(r.Context(), to, link)
 }
 
 // verificationLifetime is how long a verification link works, as Laravel Go's own links.
@@ -292,7 +323,9 @@ func (p *Panel) EmailVerificationRouteName(name string) *Panel {
 }
 
 // Profile serves a profile page at `/{panel}/profile` (name, email, password): update stores
-// the new name and email; a new password is saved with auth.UpdatePassword.
+// the new name and email; a new password is saved with auth.UpdatePassword. With
+// EmailVerification, a new email must be verified again: after update, the panel clears the
+// user's `email_verified_at` and sends the verification link to the new address.
 func (p *Panel) Profile(update func(ctx context.Context, user PanelUser, data ProfileUpdate) error) *Panel {
 	p.auth.profile = update
 	return p

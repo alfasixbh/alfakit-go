@@ -231,8 +231,8 @@ func (Posts) Relations() []*alfakit.RelationManager {
 			}).
 			Table(func(*alfakit.Scope) *alfakit.Table {
 				return alfakit.NewTable(alfakit.NewTextColumn("body").Searchable(), alfakit.NewTextColumn("created_at").Sortable()).
-					HeaderActions(alfakit.NewCreateAction()).
-					RecordActions(alfakit.NewEditAction(), alfakit.NewDeleteAction()).
+					HeaderActions(alfakit.NewCreateAction(), alfakit.NewAssociateAction(false)).
+					RecordActions(alfakit.NewEditAction(), alfakit.NewDeleteAction(), alfakit.NewDissociateAction()).
 					Paginated(5, 10)
 			}),
 		alfakit.NewRelationManager("tags").ModelLabels("tag", "tags").RecordTitleAttribute("name").

@@ -8,6 +8,29 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+### Security
+
+- Changing the email address on the profile page kept the user verified and sent no email,
+  so a panel with `EmailVerification()` accepted an address nobody had confirmed. As PHP's
+  `EditProfile` does, a new address must now be verified again: after the `Profile` update
+  function stores it, the panel clears the user's `email_verified_at`, queues the
+  verification link to the new address and asks for it on the next page. No API change: the
+  module clears the column itself, as it sets it when a link is followed.
+
+### Fixed
+
+- `NewAssociateAction` offered no records for a relationship declared as the docs show,
+  `HasMany(name, related, foreignKey)` without a title column. The select now names records
+  by the relation manager's `RecordTitleAttribute`, as PHP's `AssociateAction` does, or by
+  their key when the manager has none (PHP falls back to `name`, which a table may not have).
+  The same fallback applies to `NewAttachAction` on a `BelongsToMany` with an empty title
+  column.
+- `NewDissociateAction` and `NewDissociateBulkAction` on a relationship whose foreign key is
+  `NOT NULL` failed with a raw 500. The record now stays linked, the modal closes and the
+  user gets a danger toast ("The record could not be processed.", or the bulk "could not be processed" count);
+  the database error is reported to the application's error handler. PHP's `save()` throws
+  here (a 500).
+
 ## [0.2.2] - 2026-12-10
 
 ### Added

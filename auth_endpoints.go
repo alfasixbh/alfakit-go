@@ -295,8 +295,16 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 		if (form.Password != "" || form.Email != current.Email) && !auth.CheckPassword(r, secret(data, "current_password")) {
 			return web.Invalid("current_password", t.T("actions.password_confirmation.incorrect"))
 		}
+		emailChanged := form.Email != current.Email
 		if err := p.auth.profile(r, *current, ProfileUpdate{Name: form.Name, Email: form.Email}); err != nil {
 			return web.Fail(err)
+		}
+		// A new email address must be verified again (PHP's EditProfile): the user is marked
+		// unverified and sent the link (queued), so the panel asks for it on the next page.
+		if emailChanged && p.auth.emailVerification != nil {
+			if err := p.users.reverify(r, p.auth.verificationRoute, p.auth.emailVerification); err != nil {
+				return web.Fail(err)
+			}
 		}
 		if form.Password != "" {
 			if err := auth.UpdatePassword(r, form.Password); err != nil {

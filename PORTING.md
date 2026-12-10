@@ -397,6 +397,19 @@ cases you skip with the reason.
 - Recent records (`RecentRecords(n)`, PHP `CommandPalette\RecentRecords`): kept in the
   application's default cache per panel and user (no tenant), 30 days; no per-resource
   opt-out (`$hasRecentRecords`) (`TestRecentRecordsInTheCommandPalette`).
+- Profile page: with `EmailVerification()`, a changed email clears `email_verified_at` and
+  queues the link, as PHP's `EditProfile` for a `MustVerifyEmail` user. The application's
+  `Profile` function writes the name and email; the module then reloads the user and clears
+  the column itself (`TestChangingTheEmailAsksForVerification`). A user type without
+  `auth.MustVerifyEmail` is left verified, as in PHP.
+- Associate and Attach selects name records by the relationship's title column, else the
+  relation manager's `RecordTitleAttribute` (PHP's AssociateAction), else the related key
+  (PHP falls back to `name`, which would fail on a table without it)
+  (`TestAssociateAndDissociate`).
+- Dissociating with a `NOT NULL` foreign key (PostgreSQL 23502, MySQL 1048, SQLite
+  `NOT NULL constraint failed`) is a danger toast with `actions.bulk.all_failed`, and a bulk
+  dissociate reports each such record as a processing failure; PHP throws (a 500). There is
+  no dedicated PHP string, so the toast reuses the bulk wording.
 - Editable columns are disabled per cell when the table's owner denies `update` for the
   record, as PHP's `isDisabledForRecord()` (`TestEditableCellsAreDisabledWithoutUpdate`).
 - `alfakit:install` (no PHP counterpart for the error page: PHP's panels render errors with

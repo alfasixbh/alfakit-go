@@ -201,6 +201,25 @@ await check('another post comment is refused', async () => {
   if (status !== 404) throw new Error(String(status))
 })
 
+await check('associate offers another post comment', async () => {
+  // comments is HasMany(name, related, foreignKey): the select names records by the manager's
+  // record title attribute (body).
+  await page.getByRole('button', { name: 'Associate', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Associate comment' })
+  await dialog.getByRole('combobox').first().click()
+  await page.getByRole('option', { name: 'Looking forward to the review.' }).click()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await waitFor(async () => (await page.getByRole('dialog').count()) === 0, 'modal closed')
+})
+
+await check('dissociate with a NOT NULL foreign key is a failure toast', async () => {
+  const row = page.locator('tbody tr').filter({ hasText: 'First!' })
+  await row.getByRole('button', { name: 'Dissociate' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Dissociate', exact: true }).click()
+  await toast('The record could not be processed.')
+  if (!(await tableRows(page)).includes('First!')) throw new Error('the comment left the post')
+})
+
 await check('tags: belongs-to-many with pivot', async () => {
   await page.getByRole('tab', { name: 'Tags' }).click()
   await waitFor(async () => (await tableRows(page)).includes('go'), 'tags')

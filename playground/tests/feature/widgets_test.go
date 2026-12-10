@@ -470,3 +470,62 @@ func TestNestedPagesMatchPHP(t *testing.T) {
 		}
 	}
 }
+
+// commentKey is a comment's key by its body (keys differ between databases).
+func commentKey(t *testing.T, client *laraveltest.Client, body string) string {
+	t.Helper()
+	key, err := db.Table("comments").Select("id").WhereEq("body", body).First[int64](client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprint(key)
+}
+
+// TestAssociateAndDissociate: the comments relationship is declared without a title column
+// (HasMany(name, related, foreignKey)), so Associate names the comments by the manager's
+// record title attribute (body), as PHP's AssociateAction; dissociating a comment whose
+// post_id is NOT NULL is a failure toast, not a 500, and the comment stays.
+func TestAssociateAndDissociate(t *testing.T) {
+	client, _ := panel(t)
+	withCommentsAndTags(t, client)
+	edit := token(t, client, "/admin/posts/1/edit")
+	json := jsonClient(client.From("/admin/posts/1/edit"))
+	other := commentKey(t, client, "Looking forward to the review.")
+
+	// Associate offers another post's comments, by body, and none of post 1's.
+	modal := json.Get(modalQuery(url.Values{"token": {edit}, "component": {"relationManager:comments"}, "action": {"associate"}})).AssertOK().
+		AssertJSONPath("heading", "Associate comment")
+	type option struct {
+		Value any    `json:"value"`
+		Label string `json:"label"`
+	}
+	options := modal.JSON[struct {
+		Form struct {
+			Components []struct {
+				Options []option `json:"options"`
+			} `json:"components"`
+		} `json:"form"`
+	}]().Form.Components[0].Options
+	if len(options) != 1 || fmt.Sprint(options[0].Value) != other || options[0].Label != "Looking forward to the review." {
+		t.Fatalf("associate options %+v, want comment %s", options, other)
+	}
+
+	// Associating moves the comment to post 1; a comment not offered is refused.
+	json.PostJSON(actionsEndpoint, map[string]any{"token": edit, "component": "relationManager:comments", "action": "associate", "data": map[string]any{"recordId": commentKey(t, client, "First!")}}).
+		AssertUnprocessable()
+	run(t, client, "/admin/posts/1/edit", map[string]any{"token": edit, "component": "relationManager:comments", "action": "associate", "data": map[string]any{"recordId": other}}).
+		AssertOK().AssertFlash("alfakitNotifications.0.title", "Associated")
+	client.AssertDatabaseHas("comments", db.Values{"body": "Looking forward to the review.", "post_id": 1})
+
+	// comments.post_id is NOT NULL: dissociating fails with a danger toast, and the comment
+	// stays on post 1 (PHP's save() throws, a 500).
+	first := commentKey(t, client, "First!")
+	run(t, client, "/admin/posts/1/edit", map[string]any{"token": edit, "component": "relationManager:comments", "action": "dissociate", "record": first}).
+		AssertOK().
+		AssertFlash("alfakitNotifications.0.title", "The record could not be processed.").
+		AssertFlash("alfakitNotifications.0.status", "danger").
+		AssertFlash("alfakitAction", map[string]any{"name": "dissociate", "status": "cancelled"})
+	client.AssertDatabaseHas("comments", db.Values{"body": "First!", "post_id": 1})
+	json.PostJSON(actionsEndpoint, map[string]any{"token": edit, "component": "relationManager:comments", "action": "dissociate", "record": first}).
+		AssertOK()
+}

@@ -31,14 +31,16 @@ type Relation struct {
 	PivotTable      string
 	ForeignPivotKey string
 	RelatedPivotKey string
-	// TitleColumn names a related record in the attach select.
+	// TitleColumn names a related record in the attach and associate selects (else the
+	// relation manager's RecordTitleAttribute, else the key).
 	TitleColumn string
 	// PivotColumns are pivot table columns read with the records and written on attach.
 	PivotColumns []string
 }
 
 // HasMany declares a has-many relationship: `comments` → the `comments` table by `post_id`.
-// titleColumn (optional) names a related record in Associate's select.
+// titleColumn (optional) names a related record in Associate's select; without it the select
+// names records by the relation manager's RecordTitleAttribute, or by their key.
 func (t *TableSource) HasMany(name string, related *TableSource, foreignKey string, titleColumn ...string) *TableSource {
 	relation := Relation{Kind: RelationHasMany, Name: name, Related: related, ForeignKey: foreignKey}
 	if len(titleColumn) > 0 {
@@ -387,28 +389,46 @@ func (s *RelatedSource) Detach(ctx context.Context, key any) error {
 }
 
 // Attachable are the records not linked to the parent yet, by title (at most limit; 0 for
-// all): a belongs-to-many's unattached records, a has-many's records of no or another parent
-// (when the relationship names a title column).
+// all): a belongs-to-many's unattached records, a has-many's records of no or another parent.
+// They are named by the relationship's title column, or by their key when it has none.
 func (s *RelatedSource) Attachable(ctx context.Context, search string, limit int) ([]Option, error) {
+	return s.attachable(ctx, s.relation.TitleColumn, search, limit)
+}
+
+// attachableTitled are the attachable records named by the relationship's title column, or
+// else by the relation manager's record title attribute (PHP's AssociateAction and
+// AttachAction name records by it), or else by their key.
+func (s *RelatedSource) attachableTitled(ctx context.Context, titleAttribute string, search string, limit int) ([]Option, error) {
+	title := s.relation.TitleColumn
+	if title == "" && !strings.Contains(titleAttribute, ".") {
+		title = titleAttribute
+	}
+	return s.attachable(ctx, title, search, limit)
+}
+
+func (s *RelatedSource) attachable(ctx context.Context, titleColumn, search string, limit int) ([]Option, error) {
 	rel := s.relation
 	related := rel.Related
-	if rel.TitleColumn == "" {
-		return []Option{}, nil
+	if titleColumn == "" {
+		titleColumn = related.key
+	}
+	columns := []string{related.column(related.key)}
+	if titleColumn != related.key {
+		columns = append(columns, related.column(titleColumn))
 	}
 	var q *db.Query
 	if rel.Kind == RelationBelongsToMany {
 		linked := db.Table(rel.PivotTable).Select(rel.RelatedPivotKey).WhereEq(rel.ForeignPivotKey, s.parent)
-		q = related.base(WithoutTrashed).Select(related.column(related.key), related.column(rel.TitleColumn)).
-			WhereNotIn(related.column(related.key), linked)
+		q = related.base(WithoutTrashed).Select(columns...).WhereNotIn(related.column(related.key), linked)
 	} else {
 		// A has-many's records of no parent, or of another one (Associate moves them).
 		fk := related.column(rel.ForeignKey)
-		q = related.base(WithoutTrashed).Select(related.column(related.key), related.column(rel.TitleColumn)).
+		q = related.base(WithoutTrashed).Select(columns...).
 			WhereGroup(func(group *db.Query) *db.Query { return group.WhereNull(fk).OrWhere(fk, "!=", s.parent) })
 	}
-	q = q.OrderBy(related.column(rel.TitleColumn))
+	q = q.OrderBy(related.column(titleColumn))
 	if search = strings.TrimSpace(search); search != "" {
-		title := related.column(rel.TitleColumn)
+		title := related.column(titleColumn)
 		q = q.WhereGroupOn(func(conn *db.DB, group *db.Query) *db.Query {
 			return group.WhereRaw(likeSQL(conn.Dialect(), title), "%"+escapeLike(search)+"%")
 		})
@@ -422,7 +442,10 @@ func (s *RelatedSource) Attachable(ctx context.Context, search string, limit int
 	}
 	options := make([]Option, 0, len(rows))
 	for _, row := range rows {
-		label, _ := textOf(row[rel.TitleColumn])
+		label, _ := textOf(row[titleColumn])
+		if label == "" {
+			label, _ = textOf(row[related.key])
+		}
 		options = append(options, Option{Value: row[related.key], Label: label})
 	}
 	return options, nil

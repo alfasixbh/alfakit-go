@@ -2,10 +2,13 @@ package alfakit
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 )
 
@@ -503,7 +506,16 @@ func NewDissociateAction() *Action {
 			if call.Record == nil {
 				return ActionResult{}, notFound()
 			}
-			return ActionResult{}, source.Dissociate(call.Context(), relationship.Name, relationship.Parent, []any{call.Record.Key})
+			err = source.Dissociate(call.Context(), relationship.Name, relationship.Parent, []any{call.Record.Key})
+			if isNotNullViolation(err) {
+				// The foreign key is NOT NULL: the record cannot be unlinked. PHP's save()
+				// throws (a 500); the user gets a failure toast, the modal closes (cancelled:
+				// no success toast) and the error is reported.
+				call.report(err)
+				call.Notify(NewNotification().Danger().Title(textBulkFailed(call.Scope, 1, 1)))
+				return ActionResult{}, ErrCancel
+			}
+			return ActionResult{}, err
 		})
 }
 
@@ -523,8 +535,40 @@ func NewDissociateBulkAction() *Action {
 			if err != nil {
 				return ActionResult{}, err
 			}
-			return ActionResult{}, source.Dissociate(call.Context(), relationship.Name, relationship.Parent, recordKeys(call.Records))
+			// One record at a time: a NOT NULL foreign key fails each record (a failure
+			// toast, as for records a bulk action could not process) instead of a 500.
+			for _, key := range recordKeys(call.Records) {
+				err := source.Dissociate(call.Context(), relationship.Name, relationship.Parent, []any{key})
+				if isNotNullViolation(err) {
+					call.report(err)
+					call.ReportBulkProcessingFailure("")
+					continue
+				}
+				if err != nil {
+					return ActionResult{}, err
+				}
+			}
+			return ActionResult{}, nil
 		})
+}
+
+// isNotNullViolation reports whether err is a write of NULL to a NOT NULL column (Laravel Go
+// does not classify it): PostgreSQL's SQLSTATE 23502, MySQL's error 1048, SQLite's extended
+// code 1299 (SQLITE_CONSTRAINT_NOTNULL).
+func isNotNullViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	if queryErr, ok := errors.AsType[*db.QueryError](err); ok && (queryErr.Code == "23502" || queryErr.Code == "1048") {
+		return true
+	}
+	if coded, ok := errors.AsType[interface {
+		error
+		Code() int
+	}](err); ok && coded.Code() == 1299 {
+		return true
+	}
+	return strings.Contains(err.Error(), "NOT NULL constraint failed")
 }
 
 func recordKeys(records []*Record) []any {
