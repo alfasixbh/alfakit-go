@@ -324,7 +324,7 @@ cases you skip with the reason.
 - Relationship selects load every option, on the page and again when validating a submit.
 - The panel prop (`alfakit`): tenancy, MFA, plugins, render hooks
   other than the credit footer, SPA prefetch, the dashboard's widgets and its saved layout,
-  and the command palette's custom commands and recent records are not ported (the skipped
+  and the command palette's custom commands are not ported (the skipped
   cases are listed in `panel_fixtures_test.go`). Once-prop keys hash with SHA-256 where PHP
   uses xxh3 (the key is opaque to clients).
 - `page.class` is the PHP class name for the auth pages and the Dashboard, and the page's
@@ -394,6 +394,11 @@ cases you skip with the reason.
   missing, with or without an `Authorizer` (`TestRecordActionsNeedARecord`). PHP's
   `ViewAction` asks `viewAny` without a record for actions offered before their record
   (calendar events), which are not ported.
+- Recent records (`RecentRecords(n)`, PHP `CommandPalette\RecentRecords`): kept in the
+  application's default cache per panel and user (no tenant), 30 days; no per-resource
+  opt-out (`$hasRecentRecords`) (`TestRecentRecordsInTheCommandPalette`).
+- Editable columns are disabled per cell when the table's owner denies `update` for the
+  record, as PHP's `isDisabledForRecord()` (`TestEditableCellsAreDisabledWithoutUpdate`).
 - `alfakit:install` (no PHP counterpart for the error page: PHP's panels render errors with
   Laravel's handler): a Vue or Svelte install writes `resources/js/pages/Error.vue` (or
   `.svelte`) when the application has none, beside the starter's `Error.tsx`, so

@@ -854,7 +854,7 @@ func (t *Table) Query(state TableState, s *Scope) ListQuery {
 
 // context loads the options of the relationships the columns and filters show.
 func (t *Table) context(ctx context.Context, s *Scope, source DataSource) (*columnContext, error) {
-	c := &columnContext{relationOptions: map[string][]Option{}, scope: s}
+	c := &columnContext{relationOptions: map[string][]Option{}, scope: s, owner: t.actionOwner}
 	var relations []string
 	for _, column := range t.columns {
 		if preload, ok := column.(relationColumn); ok {

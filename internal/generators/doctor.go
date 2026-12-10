@@ -163,7 +163,7 @@ func (a *app) checkPanels(r *report) []string {
 			r.check(strings.Contains(squash(routes), squash(pkg+"."+p.name+".Routes(")), failure, fmt.Sprintf("The `%s` panel's routes are registered", p.id),
 				fmt.Sprintf("call `%s.%s.Routes(route)` in routes/web.go", pkg, p.name))
 			r.check(strings.Contains(chain, ".Resource(") || strings.Contains(chain, ".Page(") || strings.Contains(chain, ".Dashboard("), warning,
-				fmt.Sprintf("The `%s` panel has a resource", p.id), "add one with `laravel make:alfakit-resource <Name> --generate`")
+				fmt.Sprintf("The `%s` panel has a resource, page or dashboard", p.id), "add a resource with `laravel make:alfakit-resource <Name> --generate`")
 			if strings.Contains(chain, `.RootView("alfakit")`) {
 				r.check(a.exists("resources/views/alfakit.html"), failure, fmt.Sprintf("The `%s` panel's root view exists", p.id), "run `laravel alfakit:install`")
 			}

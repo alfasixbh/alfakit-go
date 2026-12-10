@@ -98,11 +98,15 @@ func (p *Panel) globalSearchEndpoint(r *web.Request) *web.Response {
 }
 
 // commandPaletteEndpoint is `GET _alfakit/command-palette`: "New …" links of the resources
-// the user may create in. Recent records are not kept yet.
+// the user may create in, and the records they opened last (RecentRecords).
 func (p *Panel) commandPaletteEndpoint(r *web.Request) *web.Response {
-	create := []Map{}
+	create, recent := []Map{}, []Map{}
 	if p.commandPalette == nil || *p.commandPalette {
-		s := p.Scope(p.visit(r))
+		visit := p.visit(r)
+		s := p.Scope(visit)
+		if visit.User != nil {
+			recent = p.recentFor(r, s, *visit.User)
+		}
 		for _, resource := range p.resources {
 			if isNested(resource) || !Can(resource, AbilityCreate, s) {
 				continue
@@ -115,5 +119,5 @@ func (p *Panel) commandPaletteEndpoint(r *web.Request) *web.Response {
 			})
 		}
 	}
-	return web.JSON(Map{"create": create, "recent": []Map{}})
+	return web.JSON(Map{"create": create, "recent": recent})
 }

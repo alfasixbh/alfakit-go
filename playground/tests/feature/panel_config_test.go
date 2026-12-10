@@ -155,6 +155,10 @@ func TestRegistrationAndEmailVerification(t *testing.T) {
 		"token": register, "action": "register", "data": map[string]any{"name": "New", "email": "new@example.com", "password": "long-password", "password_confirmation": "long-password"},
 	}).AssertRedirect("/admin")
 	client.AssertDatabaseHas("users", db.Values{"email": "new@example.com"})
+	// Registering sends the verification link (PHP: the Registered event).
+	if sent := emails.Queued[auth.VerificationEmail](); len(sent) != 1 || sent[0].Mailable.URL == "" {
+		t.Fatalf("%d verification emails queued on registration", len(sent))
+	}
 
 	// The new user has not verified their email: the panel asks them to.
 	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/email-verification/prompt")
@@ -165,10 +169,10 @@ func TestRegistrationAndEmailVerification(t *testing.T) {
 
 	visit(t, client.WithoutRedirects(), "/admin/_alfakit/actions", map[string]any{"token": prompt.Prop[string]("page.token"), "action": "resend", "data": []any{}}).AssertFound()
 	sent := emails.Queued[auth.VerificationEmail]()
-	if len(sent) != 1 {
-		t.Fatalf("%d verification emails queued", len(sent))
+	if len(sent) != 2 {
+		t.Fatalf("%d verification emails queued after the resend, want 2", len(sent))
 	}
-	link, _ := url.Parse(sent[0].Mailable.URL)
+	link, _ := url.Parse(sent[1].Mailable.URL)
 	if !strings.HasPrefix(link.Path, "/admin/email-verification/verify/") {
 		t.Fatalf("verification link %s", link)
 	}
@@ -361,4 +365,32 @@ func TestOncePropsAndAppearance(t *testing.T) {
 	if !strings.Contains(res.Body, `"alfakit.theme:`) || !strings.Contains(res.Body, `"onceProps"`) {
 		t.Error("the theme is not a once prop")
 	}
+}
+
+// TestRecentRecordsInTheCommandPalette: the records opened last (edit and view pages),
+// newest first, each on the page it was opened on, as PHP's RecentRecords; a record that
+// was deleted since drops out, and another user's list is their own.
+func TestRecentRecordsInTheCommandPalette(t *testing.T) {
+	client, _ := panel(t)
+	client.Get("/admin/posts/3/edit").AssertOK()
+	client.Get("/admin/posts/5").AssertOK()
+	client.Get("/admin/posts/3/edit").AssertOK()
+	client.Get("/admin/posts/7").AssertOK()
+	if _, err := db.Table("posts").Where("id", "=", 7).Delete(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	type recent struct {
+		Title string `json:"title"`
+		URL   string `json:"url"`
+		Group string `json:"group"`
+	}
+	got := client.WithHeader("Accept", "application/json").Get("/admin/_alfakit/command-palette").AssertOK().JSON[struct {
+		Recent []recent `json:"recent"`
+	}]().Recent
+	want := []recent{{"Post 3", "/admin/posts/3/edit", "Post"}, {"Post 5", "/admin/posts/5", "Post"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("recent records %+v, want %+v", got, want)
+	}
+	other := client.Create(factories.User, func(u *models.User) { u.Name = "Cy" })
+	client.ActingAs(&other).WithHeader("Accept", "application/json").Get("/admin/_alfakit/command-palette").AssertOK().AssertJSONPath("recent", []any{})
 }

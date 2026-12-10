@@ -471,7 +471,8 @@ func TestNestedResourceAndRelationManager(t *testing.T) {
 
 	client.Command("make:alfakit-resource Comment --generate --nested=Post").AssertSuccessful()
 	nested := readFile(t, dir, "admin/comment_resource.go")
-	assertContains(t, "comment_resource.go", nested, `alfakit.ParentResource{Resource: "posts", Relationship: "comments"}`)
+	assertContains(t, "comment_resource.go", nested, `alfakit.ParentResource{Resource: "posts", Relationship: "comments"}`,
+		"// CommentResource manages the comments table at /admin/posts/{record}/comments.")
 	if strings.Contains(nested, `NewSelect("post_id")`) {
 		t.Errorf("the nested resource has its parent's key as a field:\n%s", nested)
 	}
@@ -551,6 +552,7 @@ func TestDoctor(t *testing.T) {
 		AssertErrorOutputContains("@alfakit/react is installed: run `npm install`").
 		AssertErrorOutputContains("The `users` table exists: run `laravel migrate`").
 		AssertErrorOutputContains("The `admin` panel's routes are registered").
+		AssertErrorOutputContains("The `admin` panel has a resource, page or dashboard").
 		AssertErrorOutputContains("The `posts` table exists")
 }
 

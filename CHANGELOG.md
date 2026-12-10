@@ -8,6 +8,13 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+### Added
+
+- Recent records in the command palette: `RecentRecords(n)` (default 5) was accepted but
+  the palette never listed any. The records a user opens on view and edit pages are now
+  kept in the application's cache, as PHP's `RecentRecords`, and listed newest first on the
+  page they were opened on, if the user may still open them.
+
 ### Changed
 
 - `TextColumn.Money(currency ...string)` takes its currency as an optional argument, as
@@ -16,6 +23,15 @@ release (v0.2, v0.3) may change the API.
 
 ### Fixed
 
+- Registration on a panel with `EmailVerification()` sent no verification email: the new
+  user is now sent the link (queued), as PHP's `Registered` event does.
+- Editable columns (`ToggleColumn`, `CheckboxColumn`, `TextInputColumn`, `SelectColumn`)
+  stayed clickable on records the user may not update, and the change snapped back on the
+  endpoint's 403. Their cells are now disabled for those records, as PHP's are.
+- `alfakit:doctor` names the check "The `team` panel has a resource, page or dashboard",
+  which is what it checks.
+- `make:alfakit-resource --nested=Post` wrote the top-level path in the resource's comment;
+  it now writes the nested one (`/admin/posts/{record}/comments`).
 - Record actions without a record: a `DeleteAction` (or another action whose ability is
   about one record: view, update, delete, restore, forceDelete, replicate) returned from
   `HeaderActions` for the create page showed there, and confirming it failed with a 404

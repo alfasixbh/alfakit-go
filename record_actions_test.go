@@ -54,3 +54,29 @@ func TestRecordActionsNeedARecord(t *testing.T) {
 		t.Error("DeleteBulkAction checks its records when it runs, not here")
 	}
 }
+
+// TestEditableCellsAreDisabledWithoutUpdate: a toggle column's cell is disabled for a
+// record the user may not update (the cell endpoint answers 403 for it), as PHP's
+// isDisabledForRecord(), and stays enabled for the others.
+func TestEditableCellsAreDisabledWithoutUpdate(t *testing.T) {
+	ctx := fixtureDB(t)
+	s := NewScope("admin", ada()).WithContext(ctx)
+	owner := &ActionOwner{ModelLabel: "post", Can: func(ability Ability, s *Scope) bool {
+		return ability != AbilityUpdate || s.Record == nil || s.Record.KeyString() != "1"
+	}}
+	table := posts().DefaultSort("id", "asc").Columns(NewToggleColumn("is_featured"), NewSelectColumn("status").Options(Option{Value: "draft", Label: "Draft"})).ActionOwner(owner)
+	schema, err := table.Load(ctx, fixturePostsSource(), ParseTableState("", table.Identifier()), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range schema["records"].([]Map) {
+		cells := row["cells"].(Map)
+		for _, name := range []string{"is_featured", "status"} {
+			cell, _ := cells[name].(Map)
+			disabled := cell != nil && cell["disabled"] == true
+			if want := row["key"] == "1" || row["key"] == int64(1); disabled != want {
+				t.Errorf("record %v, %s: disabled %v, want %v", row["key"], name, disabled, want)
+			}
+		}
+	}
+}

@@ -52,6 +52,21 @@ type columnContext struct {
 	relationOptions map[string][]Option
 	// scope is the table's scope (its translator for default texts).
 	scope *Scope
+	// owner is the table's owner, whose update ability editable cells need (nil: allowed).
+	owner *ActionOwner
+}
+
+// canUpdate reports whether the user may update the record, as the cell endpoint checks
+// before saving an editable cell.
+func (c *columnContext) canUpdate(r *Record) bool {
+	if c == nil || c.owner == nil || r == nil {
+		return true
+	}
+	scope := c.scope
+	if scope != nil {
+		scope = scope.WithRecord(r)
+	}
+	return c.owner.Allows(AbilityUpdate, scope)
 }
 
 // Column is a table column: its header schema and how it renders a record's cell. Every
@@ -458,6 +473,12 @@ func columnCell(column Column, r *Record, s *Scope, row RowLoop, c *columnContex
 	}
 	for key, value := range column.cellProps(cell, c) {
 		putValue(m, key, value)
+	}
+	// An editable cell of a record the user may not update is disabled, as PHP's
+	// isDisabledForRecord(): the endpoint refuses the edit, so the control does not look
+	// editable.
+	if _, editable := column.(editableColumn); editable && !c.canUpdate(r) {
+		m["disabled"] = true
 	}
 	if len(m) == 0 {
 		return []any{}

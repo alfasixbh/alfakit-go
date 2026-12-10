@@ -214,6 +214,7 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 	if !Can(resource, AbilityUpdate, scope) {
 		return web.Abort(http.StatusForbidden)
 	}
+	p.rememberRecent(r, req.user, resource, record, "edit")
 
 	state := resource.Form(scope).StateOf(record, scope)
 	scope = scope.WithState(state)
@@ -278,6 +279,7 @@ func (p *Panel) view(r *web.Request) *web.Response {
 	if !Can(resource, AbilityView, scope) {
 		return web.Abort(http.StatusForbidden)
 	}
+	p.rememberRecent(r, req.user, resource, record, "view")
 	if built := infolistOf(resource, scope); built != nil {
 		infolist = built
 	}

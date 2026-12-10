@@ -220,6 +220,14 @@ func (p *Panel) authAction(r *web.Request, page, name string, data map[string]an
 		if err := p.users.login(r, user, false); err != nil {
 			return web.Fail(err)
 		}
+		// PHP fires Registered, whose listener sends the verification link: the new user
+		// gets it as the prompt's resend does (queued). The account exists by now, so a
+		// failure is reported and the prompt's resend is left to the user.
+		if p.auth.emailVerification != nil {
+			if err := p.users.sendVerify(r, p.auth.verificationRoute, p.auth.emailVerification); err != nil {
+				r.Report(err)
+			}
+		}
 		notify(r, name, "")
 		return web.Redirect(p.URL(""))
 

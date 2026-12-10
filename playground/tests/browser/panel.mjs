@@ -106,6 +106,14 @@ await check('global search', async () => {
   await page.getByRole('option', { name: /Post 10/ }).first().waitFor({ timeout: 5000 })
   await page.keyboard.press('Escape')
 })
+await check('command palette lists a recently opened record', async () => {
+  await page.goto(`${base}/admin/posts/4/edit`)
+  await page.getByRole('textbox', { name: 'Title' }).waitFor()
+  await page.goto(`${base}/admin`)
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('dialog').getByRole('option', { name: /Post 4\b/ }).first().waitFor({ timeout: 5000 })
+  await page.keyboard.press('Escape')
+})
 // Picks a language in the user menu's Language submenu (as AlfaKit's e2e locale spec does):
 // the pointer moves onto the option in steps, as a hand does. Vue's submenu (reka-ui) closes
 // when the pointer jumps from its trigger to an option to the left of it, in right to left.
