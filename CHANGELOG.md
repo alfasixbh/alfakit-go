@@ -25,6 +25,10 @@ release (v0.2, v0.3) may change the API.
   their key when the manager has none (PHP falls back to `name`, which a table may not have).
   The same fallback applies to `NewAttachAction` on a `BelongsToMany` with an empty title
   column.
+- `NewAssociateAction` offered, and accepted, records that belong to another parent, so a
+  user could take them away from it. As PHP's `AssociateAction`, it now offers only records
+  whose foreign key is `NULL` (and not in the trash); another parent's record is refused
+  with a 422.
 - `NewDissociateAction` and `NewDissociateBulkAction` on a relationship whose foreign key is
   `NOT NULL` failed with a raw 500. The record now stays linked, the modal closes and the
   user gets a danger toast ("The record could not be processed.", or the bulk "could not be processed" count);

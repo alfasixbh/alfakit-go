@@ -78,5 +78,19 @@ func seedCommentsAndTags(ctx context.Context) error {
 			return err
 		}
 	}
-	return db.Table("post_tag").Insert(ctx, db.Values{"post_id": 1, "tag_id": 2, "note": "main"})
+	if err := db.Table("post_tag").Insert(ctx, db.Values{"post_id": 1, "tag_id": 2, "note": "main"}); err != nil {
+		return err
+	}
+	// Notes (has-many with a nullable post_id): one on post 1, one on post 2 and one on no
+	// post, which is the one Associate offers.
+	notes := []struct {
+		post any
+		body string
+	}{{1, "Check the intro."}, {2, "Second post note."}, {nil, "Loose note."}}
+	for _, note := range notes {
+		if err := db.Table("notes").Insert(ctx, db.Values{"post_id": note.post, "body": note.body, "created_at": now, "updated_at": now}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

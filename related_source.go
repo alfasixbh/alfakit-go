@@ -389,7 +389,8 @@ func (s *RelatedSource) Detach(ctx context.Context, key any) error {
 }
 
 // Attachable are the records not linked to the parent yet, by title (at most limit; 0 for
-// all): a belongs-to-many's unattached records, a has-many's records of no or another parent.
+// all): a belongs-to-many's unattached records, a has-many's records of no parent (a NULL
+// foreign key, as PHP's AssociateAction: another parent's records are not taken from it).
 // They are named by the relationship's title column, or by their key when it has none.
 func (s *RelatedSource) Attachable(ctx context.Context, search string, limit int) ([]Option, error) {
 	return s.attachable(ctx, s.relation.TitleColumn, search, limit)
@@ -421,10 +422,8 @@ func (s *RelatedSource) attachable(ctx context.Context, titleColumn, search stri
 		linked := db.Table(rel.PivotTable).Select(rel.RelatedPivotKey).WhereEq(rel.ForeignPivotKey, s.parent)
 		q = related.base(WithoutTrashed).Select(columns...).WhereNotIn(related.column(related.key), linked)
 	} else {
-		// A has-many's records of no parent, or of another one (Associate moves them).
-		fk := related.column(rel.ForeignKey)
-		q = related.base(WithoutTrashed).Select(columns...).
-			WhereGroup(func(group *db.Query) *db.Query { return group.WhereNull(fk).OrWhere(fk, "!=", s.parent) })
+		// A has-many's records of no parent (PHP's AssociateAction::getOptionsQuery).
+		q = related.base(WithoutTrashed).Select(columns...).WhereNull(related.column(rel.ForeignKey))
 	}
 	q = q.OrderBy(related.column(titleColumn))
 	if search = strings.TrimSpace(search); search != "" {

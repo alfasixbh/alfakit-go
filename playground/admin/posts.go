@@ -13,6 +13,7 @@ import (
 var posts = alfakit.NewTableSource("posts").
 	BelongsTo("author", "users", "author_id", "name").
 	HasMany("comments", alfakit.NewTableSource("comments"), "post_id").
+	HasMany("notes", alfakit.NewTableSource("notes"), "post_id").
 	BelongsToMany("tags", alfakit.NewTableSource("tags"), "post_tag", "post_id", "tag_id", "name", "note")
 
 // Posts is the posts table, managed at /admin/posts.
@@ -222,7 +223,7 @@ func statusColor(item alfakit.EntryItem) string {
 	return "gray"
 }
 
-// Relations are the comments and tags under a post's edit page.
+// Relations are the comments, notes and tags under a post's edit page.
 func (Posts) Relations() []*alfakit.RelationManager {
 	return []*alfakit.RelationManager{
 		alfakit.NewRelationManager("comments").ModelLabels("comment", "comments").RecordTitleAttribute("body").
@@ -231,7 +232,7 @@ func (Posts) Relations() []*alfakit.RelationManager {
 			}).
 			Table(func(*alfakit.Scope) *alfakit.Table {
 				return alfakit.NewTable(alfakit.NewTextColumn("body").Searchable(), alfakit.NewTextColumn("created_at").Sortable()).
-					HeaderActions(alfakit.NewCreateAction(), alfakit.NewAssociateAction(false)).
+					HeaderActions(alfakit.NewCreateAction()).
 					RecordActions(alfakit.NewEditAction(), alfakit.NewDeleteAction(), alfakit.NewDissociateAction()).
 					Paginated(5, 10)
 			}),
@@ -243,6 +244,14 @@ func (Posts) Relations() []*alfakit.RelationManager {
 				return alfakit.NewTable(alfakit.NewTextColumn("name"), alfakit.NewTextColumn("note")).
 					HeaderActions(alfakit.NewAttachAction(false), alfakit.NewCreateAction()).
 					RecordActions(alfakit.NewDetachAction())
+			}),
+		// Notes: post_id is nullable, so notes of no post can be associated and a note
+		// dissociated (HasMany without a title column: the select names notes by body).
+		alfakit.NewRelationManager("notes").ModelLabels("note", "notes").RecordTitleAttribute("body").
+			Table(func(*alfakit.Scope) *alfakit.Table {
+				return alfakit.NewTable(alfakit.NewTextColumn("body")).
+					HeaderActions(alfakit.NewAssociateAction(false)).
+					RecordActions(alfakit.NewDissociateAction())
 			}),
 	}
 }

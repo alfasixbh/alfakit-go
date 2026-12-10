@@ -404,8 +404,9 @@ cases you skip with the reason.
   `auth.MustVerifyEmail` is left verified, as in PHP.
 - Associate and Attach selects name records by the relationship's title column, else the
   relation manager's `RecordTitleAttribute` (PHP's AssociateAction), else the related key
-  (PHP falls back to `name`, which would fail on a table without it)
-  (`TestAssociateAndDissociate`).
+  (PHP falls back to `name`, which would fail on a table without it). Associate offers, and
+  accepts, only records with a `NULL` foreign key, as PHP's `getOptionsQuery`
+  (`TestAssociateAndDissociate`; the playground's `notes` has a nullable `post_id`).
 - Dissociating with a `NOT NULL` foreign key (PostgreSQL 23502, MySQL 1048, SQLite
   `NOT NULL constraint failed`) is a danger toast with `actions.bulk.all_failed`, and a bulk
   dissociate reports each such record as a processing failure; PHP throws (a 500). There is
