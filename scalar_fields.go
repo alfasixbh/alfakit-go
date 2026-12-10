@@ -241,9 +241,9 @@ type MoneyInput struct {
 	maxValue   *float64
 }
 
-// NewMoneyInput returns a money input in US dollars for a state path.
+// NewMoneyInput returns a money input in the panel's currency for a state path.
 func NewMoneyInput(name string) *MoneyInput {
-	f := &MoneyInput{currency: "USD"}
+	f := &MoneyInput{}
 	f.fieldBase = newFieldBase(f, name)
 	f.affixSelf = f
 	return f
@@ -252,7 +252,7 @@ func NewMoneyInput(name string) *MoneyInput {
 // ComponentType is "MoneyInput".
 func (f *MoneyInput) ComponentType() string { return "MoneyInput" }
 
-// Currency is the ISO currency code (default USD).
+// Currency is the ISO currency code (default: the panel's, Panel.Currency).
 func (f *MoneyInput) Currency(code string) *MoneyInput { f.currency = strings.ToUpper(code); return f }
 
 // MinorUnits stores the amount as an integer of minor units (cents).
@@ -264,17 +264,29 @@ func (f *MoneyInput) MinValue(value float64) *MoneyInput { f.minValue = &value; 
 // MaxValue is the largest amount accepted.
 func (f *MoneyInput) MaxValue(value float64) *MoneyInput { f.maxValue = &value; return f }
 
-func (f *MoneyInput) decimals() int { return currencyDecimals(f.currency) }
+// currencyIn is the input's currency, else the scope's (the panel's), as PHP's
+// getCurrency falls back to `alfakit()->getCurrency()`.
+func (f *MoneyInput) currencyIn(s *Scope) string {
+	if f.currency != "" {
+		return f.currency
+	}
+	if s != nil && s.Formatting.Currency != "" {
+		return strings.ToUpper(s.Formatting.Currency)
+	}
+	return DefaultFormatting().Currency
+}
 
-func (f *MoneyInput) fixed(amount float64) string {
-	return strconv.FormatFloat(roundHalfUp(amount, f.decimals()), 'f', f.decimals(), 64)
+func (f *MoneyInput) decimals(s *Scope) int { return currencyDecimals(f.currencyIn(s)) }
+
+func (f *MoneyInput) fixed(amount float64, s *Scope) string {
+	return strconv.FormatFloat(roundHalfUp(amount, f.decimals(s)), 'f', f.decimals(s), 64)
 }
 
 // ToSchema is the money input in the schema contract.
 func (f *MoneyInput) ToSchema(c *SchemaContext) Map {
 	m := f.baseSchema("MoneyInput", c.Scope)
-	m["currency"] = f.currency
-	m["decimals"] = f.decimals()
+	m["currency"] = f.currencyIn(c.Scope)
+	m["decimals"] = f.decimals(c.Scope)
 	putValue(m, "min", number(f.minValue))
 	putValue(m, "max", number(f.maxValue))
 	f.affixSchema(m)
@@ -285,16 +297,16 @@ func (f *MoneyInput) ToSchema(c *SchemaContext) Map {
 func (f *MoneyInput) DefaultState(*Scope) any { return f.baseDefault(nil) }
 
 // Hydrate reads the stored amount with the currency's decimals.
-func (f *MoneyInput) Hydrate(r *Record, _ *Scope) any {
+func (f *MoneyInput) Hydrate(r *Record, s *Scope) any {
 	value := r.Get(f.StatePath())
 	amount, ok := toFloat(value)
 	if !ok {
 		return value
 	}
 	if f.minorUnits {
-		return f.fixed(amount / math.Pow10(f.decimals()))
+		return f.fixed(amount/math.Pow10(f.decimals(s)), s)
 	}
-	return f.fixed(amount)
+	return f.fixed(amount, s)
 }
 
 // Dehydrate saves a decimal string, or minor units; other text is kept for the rules.
@@ -304,9 +316,9 @@ func (f *MoneyInput) Dehydrate(value any, s *Scope) (any, bool) {
 		return emptyToNull(value), f.keep(s)
 	}
 	if f.minorUnits {
-		return int64(roundHalfUp(amount*math.Pow10(f.decimals()), 0)), f.keep(s)
+		return int64(roundHalfUp(amount*math.Pow10(f.decimals(s)), 0)), f.keep(s)
 	}
-	return f.fixed(amount), f.keep(s)
+	return f.fixed(amount, s), f.keep(s)
 }
 
 // normalize reads typed text as a number, so the bounds compare amounts.
@@ -314,7 +326,7 @@ func (f *MoneyInput) normalize(value any) any { return numberInput(value, false)
 
 // Rules are `numeric`, the currency's decimal places and the bounds.
 func (f *MoneyInput) Rules(s *Scope) FieldRules {
-	decimals := f.decimals()
+	decimals := f.decimals(s)
 	own := []Rule{
 		NewRule("numeric", rule.Numeric),
 		NewRule("decimal:0,"+strconv.Itoa(decimals), rule.DecimalBetween(0, decimals)),

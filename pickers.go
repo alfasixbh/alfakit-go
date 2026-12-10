@@ -91,7 +91,7 @@ func (f *DatePicker) DisabledDates(dates ...string) *DatePicker { f.disabledDate
 // Native(false) uses AlfaKit's picker rather than the browser's.
 func (f *DatePicker) Native(native bool) *DatePicker { f.native = native; return f }
 
-// Timezone is the zone the picker shows a date and time in (default UTC).
+// Timezone is the zone the picker shows a date and time in (default: the panel's, Panel.Timezone).
 func (f *DatePicker) Timezone(zone string) *DatePicker { f.timezone = zone; return f }
 
 // FirstDayOfWeek is the calendar's first day (0 Sunday … 6 Saturday).
@@ -160,15 +160,22 @@ func (f *DatePicker) StoredFormat() string {
 	return "Y-m-d H:i"
 }
 
-func (f *DatePicker) zone() string {
-	if f.timezone == "" {
-		return "UTC"
+// zone is the picker's time zone, else the scope's (the panel's), as PHP's getTimezone
+// falls back to `alfakit()->getTimezone()`.
+func (f *DatePicker) zone(s *Scope) string {
+	if f.timezone != "" {
+		return f.timezone
 	}
-	return f.timezone
+	if s != nil && s.Formatting.Timezone != "" {
+		return s.Formatting.Timezone
+	}
+	return "UTC"
 }
 
 // shifts reports whether values move between the stored zone (UTC) and the picker's.
-func (f *DatePicker) shifts() bool { return f.hasDate() && f.hasTime() && f.zone() != "UTC" }
+func (f *DatePicker) shifts(s *Scope) bool {
+	return f.hasDate() && f.hasTime() && f.zone(s) != "UTC"
+}
 
 // normalize reads date text and writes it in the stored format; "" when unreadable.
 func (f *DatePicker) normalize(text string) string {
@@ -192,11 +199,11 @@ func (f *DatePicker) parse(text string) (time.Time, bool) {
 // bound is a minDate/maxDate as the browser gets it (PHP formatBoundForDisplay): a time in
 // the picker's format and time zone, text re-read and written in the picker's format (text
 // that is no date is sent as given). Text is a date as the user sees it: not shifted.
-func (f *DatePicker) bound(value any) string {
+func (f *DatePicker) bound(value any, s *Scope) string {
 	switch v := value.(type) {
 	case time.Time:
-		if f.shifts() {
-			if location, err := time.LoadLocation(f.zone()); err == nil {
+		if f.shifts(s) {
+			if location, err := time.LoadLocation(f.zone(s)); err == nil {
 				v = v.In(location)
 			}
 		}
@@ -257,8 +264,8 @@ func (f *DatePicker) ToSchema(c *SchemaContext) Map {
 	m["hasDate"] = f.hasDate()
 	m["hasTime"] = f.hasTime()
 	putBool(m, "hasSeconds", f.seconds)
-	putString(m, "minDate", f.bound(f.minDate))
-	putString(m, "maxDate", f.bound(f.maxDate))
+	putString(m, "minDate", f.bound(f.minDate, c.Scope))
+	putString(m, "maxDate", f.bound(f.maxDate, c.Scope))
 	var disabled []string
 	for _, day := range f.disabledDates {
 		if normalized := f.normalize(day); normalized != "" {
@@ -269,7 +276,7 @@ func (f *DatePicker) ToSchema(c *SchemaContext) Map {
 		m["disabledDates"] = disabled
 	}
 	m["native"] = f.native
-	m["timezone"] = f.zone()
+	m["timezone"] = f.zone(c.Scope)
 	firstDay := 0
 	switch {
 	case f.firstDayOfWeek != nil:
@@ -305,7 +312,7 @@ func (f *DatePicker) DefaultState(*Scope) any {
 }
 
 // Hydrate reads the stored value into the picker's format (and time zone).
-func (f *DatePicker) Hydrate(r *Record, _ *Scope) any {
+func (f *DatePicker) Hydrate(r *Record, s *Scope) any {
 	value := r.Get(f.StatePath())
 	var moment time.Time
 	switch v := value.(type) {
@@ -323,8 +330,8 @@ func (f *DatePicker) Hydrate(r *Record, _ *Scope) any {
 	default:
 		return value
 	}
-	if f.shifts() {
-		if location, err := time.LoadLocation(f.zone()); err == nil {
+	if f.shifts(s) {
+		if location, err := time.LoadLocation(f.zone(s)); err == nil {
 			moment = time.Date(moment.Year(), moment.Month(), moment.Day(), moment.Hour(), moment.Minute(), moment.Second(), 0, time.UTC).In(location)
 		}
 	}
@@ -345,8 +352,8 @@ func (f *DatePicker) Dehydrate(value any, s *Scope) (any, bool) {
 	if !parsed {
 		return text, f.keep(s)
 	}
-	if f.shifts() {
-		if location, err := time.LoadLocation(f.zone()); err == nil {
+	if f.shifts(s) {
+		if location, err := time.LoadLocation(f.zone(s)); err == nil {
 			moment = time.Date(moment.Year(), moment.Month(), moment.Day(), moment.Hour(), moment.Minute(), moment.Second(), 0, location).UTC()
 		}
 	}
@@ -358,10 +365,10 @@ func (f *DatePicker) Rules(s *Scope) FieldRules {
 	var own []Rule
 	// Compared by the picker's own reading of both sides (a closure rule in PHP too: Laravel's
 	// after_or_equal would read `d/m/Y` values month first).
-	if bound := f.bound(f.minDate); bound != "" {
+	if bound := f.bound(f.minDate, s); bound != "" {
 		own = append(own, Rule{Check: dateBound("after_or_equal", bound, f.comparable, func(order int) bool { return order >= 0 })})
 	}
-	if bound := f.bound(f.maxDate); bound != "" {
+	if bound := f.bound(f.maxDate, s); bound != "" {
 		own = append(own, Rule{Check: dateBound("before_or_equal", bound, f.comparable, func(order int) bool { return order <= 0 })})
 	}
 	var days []string

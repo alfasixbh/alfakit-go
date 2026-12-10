@@ -24,6 +24,7 @@ type fieldBase[T any] struct {
 	id               string
 	label            *string
 	hiddenLabel      bool
+	translateLabel   bool
 	helperText       string
 	hint             string
 	hintIcon         string
@@ -108,6 +109,12 @@ func onOperations(operations []Operation) Condition {
 
 // Label sets the label (default: made from the name, `is_featured` → "Is featured").
 func (f *fieldBase[T]) Label(label string) T { f.label = &label; return f.self }
+
+// TranslateLabel looks the label up in the app's strings (Panel.Translations) in the
+// request's language, as PHP's `translateLabel()` passes it to `__()`: a set label can be a
+// key (`posts.fields.title`) and a generated one ("Published at") a JSON string. Validation
+// messages name the field by the translated label.
+func (f *fieldBase[T]) TranslateLabel() T { f.translateLabel = true; return f.self }
 
 // HiddenLabel leaves the label out.
 func (f *fieldBase[T]) HiddenLabel() T { f.hiddenLabel = true; return f.self }
@@ -391,6 +398,11 @@ func (f *fieldBase[T]) LabelText() string {
 	return LabelFromName(f.name, false)
 }
 
+// labelIn is the label in the scope's language (translated with TranslateLabel).
+func (f *fieldBase[T]) labelIn(s *Scope) string {
+	return translateLabel(s, f.translateLabel, f.LabelText())
+}
+
 // baseSchema is the keys every field has (PHP Component::toSchema then Field::toSchema);
 // the type adds its own.
 func (f *fieldBase[T]) baseSchema(kind string, s *Scope) Map {
@@ -404,7 +416,7 @@ func (f *fieldBase[T]) baseSchema(kind string, s *Scope) Map {
 	}
 	putString(m, "id", f.id)
 	if !f.hiddenLabel {
-		m["label"] = f.LabelText()
+		m["label"] = f.labelIn(s)
 	}
 	putBool(m, "disabled", disabled)
 	putValue(m, "columnSpan", spanOf(f.columnSpan))
@@ -495,7 +507,7 @@ func (f *fieldBase[T]) baseDefault(fallback any) any {
 // baseRules are `required`/`nullable`, the field type's own rules, then the extra rules
 // (PHP: required, type rules, then `rules()`).
 func (f *fieldBase[T]) baseRules(s *Scope, own ...Rule) FieldRules {
-	rules := FieldRules{Label: f.LabelText(), Required: f.required.eval(s)}
+	rules := FieldRules{Label: f.labelIn(s), Required: f.required.eval(s)}
 	rules.Add(own...)
 	rules.Add(f.rules...)
 	return rules

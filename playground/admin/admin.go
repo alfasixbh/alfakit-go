@@ -27,6 +27,7 @@ var Panel = alfakit.NewPanel[models.User]("admin").
 	EmailVerification().
 	Profile(updateProfile).
 	Locales("en", "ar").
+	Translations(alfakit.MustLoadTranslations(resources.Lang, "lang")).
 	NavigationGroups("Content").
 	UserMenuItems(alfakit.NewMenuItem("Team panel").Icon("users").URL("/team")).
 	Page(Reports{}).

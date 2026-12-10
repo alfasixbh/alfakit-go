@@ -121,7 +121,7 @@ func (c *TextColumn) iso(format, fallback string) *TextColumn {
 // Since shows "3 days ago".
 func (c *TextColumn) Since() *TextColumn { c.since = true; return c }
 
-// Timezone is the timezone dates are shown in (default UTC).
+// Timezone is the timezone dates are shown in (default: the panel's, Panel.Timezone).
 func (c *TextColumn) Timezone(timezone string) *TextColumn { c.timezone = timezone; return c }
 
 // DateTooltip shows the date in a tooltip ("" for `M j, Y`).
@@ -362,13 +362,6 @@ func (c *TextColumn) CopyMessageDuration(milliseconds int) *TextColumn {
 
 // Wrap wraps long text.
 func (c *TextColumn) Wrap() *TextColumn { c.wrap = true; return c }
-
-func (c *TextColumn) timezoneName() string {
-	if c.timezone != "" {
-		return c.timezone
-	}
-	return "UTC"
-}
 
 // format is the display of the state: a list of formatted items or one formatted value.
 func (c *TextColumn) format(cell *Cell) any {

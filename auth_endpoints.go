@@ -140,7 +140,7 @@ func text(data map[string]any, key string) string {
 // authField is a field of an authentication form: its rules' messages in the request's
 // language, and the field named by its label, as PHP's pages label them.
 func authField(t Translator, ptr *string, labelKey string, rules ...validation.Rule) rule.FieldRules {
-	return rule.Field(ptr, TranslateRules(t, rules...)...).Label(forSentence(t.T(labelKey)))
+	return rule.Field(ptr, TranslateRules(t, rules...)...).Label(forSentence(t.T(labelKey), t.Locale()))
 }
 
 // secret is a submitted password as typed (passwords are not trimmed).

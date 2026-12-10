@@ -11,6 +11,12 @@ var files embed.FS
 
 var Views, _ = fs.Sub(files, "views")
 
+// Lang holds the application's own strings, as Laravel's lang directory does: JSON strings
+// in `<locale>.json` and groups of keyed lines in `<locale>/<group>.json` (`posts.fields.title`).
+//
+//go:embed lang
+var Lang embed.FS
+
 // RootView is the view the panels and the application's pages render in, which loads the
 // renderer's entry: app (@alfakit/react, resources/js/app.tsx), or app-vue / app-svelte
 // (resources/js/vue/app.ts, resources/js/svelte/app.ts) when the ALFAKIT_RENDERER

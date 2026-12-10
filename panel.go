@@ -121,6 +121,7 @@ type Panel struct {
 
 	localization  localization
 	resolveLocale func(r *web.Request, locales []string) string
+	translations  *Translations
 
 	// databaseNotifications turns the bell on; pollingInterval refreshes it ("" never).
 	databaseNotifications bool
@@ -610,14 +611,23 @@ func (p *Panel) ResolveLocaleUsing(resolve func(r *web.Request, locales []string
 	return p
 }
 
-// Currency is the ISO 4217 currency of money columns and fields (default USD).
+// Currency is the ISO 4217 currency of money columns, entries and fields that set none
+// (default USD).
 func (p *Panel) Currency(currency string) *Panel {
 	p.localization.currency = strings.ToUpper(currency)
 	return p
 }
 
-// Timezone is the time zone dates are shown in (default UTC).
+// Timezone is the time zone dates are shown in by columns, entries and date-time pickers
+// that set none (default UTC).
 func (p *Panel) Timezone(timezone string) *Panel { p.localization.timezone = timezone; return p }
+
+// Translations are the app's own strings (PHP's `lang` directory), which labels with
+// TranslateLabel and Translator.Translate read in the request's language.
+func (p *Panel) Translations(translations *Translations) *Panel {
+	p.translations = translations
+	return p
+}
 
 // ---------------------------------------------------------------- reading
 
@@ -732,6 +742,9 @@ func (p *Panel) Scope(v Visit) *Scope {
 	translator := NewTranslator(locale)
 	if v.Translator != nil {
 		translator = *v.Translator
+	}
+	if translator.Translations() == nil {
+		translator = translator.WithTranslations(p.translations)
 	}
 	scope := NewScope(p.id, user).WithTranslator(translator)
 	scope.Request = v.Request

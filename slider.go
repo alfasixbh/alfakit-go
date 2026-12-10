@@ -569,7 +569,7 @@ func (f *Slider) Rules(s *Scope) FieldRules {
 	rules := f.baseRules(s, NewRule("array", isList), NewRule("min:1", rule.Min(1)), Rule{Check: f.differences(s)})
 	items, _ := s.Get(f.StatePath()).([]any)
 	for i := range items {
-		item := FieldRules{Label: f.LabelText(), Required: true}
+		item := FieldRules{Label: f.labelIn(s), Required: true}
 		item.Add(f.valueRules()...)
 		rules.Nest(strconv.Itoa(i), item)
 	}

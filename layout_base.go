@@ -19,6 +19,7 @@ type layoutBase[T any] struct {
 	id               string
 	label            *string
 	labelHidden      bool
+	translateLabel   bool
 	typeOverride     string
 	disabled         Condition
 	disabledOn       []Operation
@@ -66,6 +67,11 @@ func (b *layoutBase[T]) ID(id string) T { b.id = id; return b.self }
 
 // Label sets the label.
 func (b *layoutBase[T]) Label(label string) T { b.label = &label; return b.self }
+
+// TranslateLabel looks the label up in the app's strings (Panel.Translations) in the
+// request's language, as PHP's `translateLabel()` passes it to `__()`: a set label can be a
+// key (`posts.fields.title`) or a JSON string.
+func (b *layoutBase[T]) TranslateLabel() T { b.translateLabel = true; return b.self }
 
 // HiddenLabel hides the label.
 func (b *layoutBase[T]) HiddenLabel() T { b.labelHidden = true; return b.self }
@@ -235,6 +241,14 @@ func (b *layoutBase[T]) labelText() string {
 	return *b.label
 }
 
+// labelIn is the label in the scope's language (translated with TranslateLabel), or "".
+func (b *layoutBase[T]) labelIn(s *Scope) string {
+	if b.label == nil {
+		return ""
+	}
+	return translateLabel(s, b.translateLabel, *b.label)
+}
+
 // childContext is the context the children are rendered in.
 func (b *layoutBase[T]) childContext(key string, ctx *SchemaContext) *SchemaContext {
 	inline := ctx.InlineLabel
@@ -266,7 +280,7 @@ func (b *layoutBase[T]) render(spec layoutSpec, key string, ctx *SchemaContext, 
 		"context":     b.context(ctx),
 	}
 	if !b.labelHidden && b.label != nil {
-		m["label"] = *b.label
+		m["label"] = b.labelIn(ctx.Scope)
 	}
 	if b.isDisabled(ctx) {
 		m["disabled"] = true

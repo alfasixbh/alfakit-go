@@ -30,10 +30,16 @@ func TestPluralize(t *testing.T) {
 }
 
 func TestForSentence(t *testing.T) {
-	if got := forSentence("Author name"); got != "author name" {
+	if got := forSentence("Author name", "en"); got != "author name" {
 		t.Error(got)
 	}
-	if got := forSentence("SEO title"); got != "SEO title" {
+	if got := forSentence("SEO title", "en"); got != "SEO title" {
 		t.Error(got)
+	}
+	// German and Luxembourgish capitalise nouns, so labels keep their case.
+	for _, locale := range []string{"de", "de_AT", "lb"} {
+		if got := forSentence("Veröffentlicht am", locale); got != "Veröffentlicht am" {
+			t.Error(locale, got)
+		}
 	}
 }

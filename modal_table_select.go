@@ -137,7 +137,7 @@ func (f *ModalTableSelect) ToSchema(c *SchemaContext) Map {
 	heading := f.modalHeading
 	if heading == "" {
 		label, _ := m["label"].(string)
-		heading = translatorOf(c.Scope).T("forms.modal_table_select.heading", "label", forSentence(label))
+		heading = translatorOf(c.Scope).T("forms.modal_table_select.heading", "label", forSentence(label, translatorOf(c.Scope).Locale()))
 	}
 	m["modalHeading"] = heading
 	selectLabel := translatorOf(c.Scope).T("forms.modal_table_select.select")

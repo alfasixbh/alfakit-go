@@ -76,10 +76,35 @@ func lookupLine(bundle map[string]any, key string) (any, bool) {
 // translates into English.
 type Translator struct {
 	locale string
+	app    *Translations
 }
 
 // NewTranslator returns a translator for a language code (`ar`, `pt_BR`).
 func NewTranslator(locale string) Translator { return Translator{locale: locale} }
+
+// WithTranslations returns a copy of the translator that also reads the app's own strings,
+// for Translate.
+func (t Translator) WithTranslations(app *Translations) Translator {
+	t.app = app
+	return t
+}
+
+// Translations are the app's own strings the translator reads, or nil.
+func (t Translator) Translations() *Translations { return t.app }
+
+// Translate is PHP's `__($key)` for the app's strings: the language's JSON string for the
+// key, else the keyed line (`posts.fields.title`) in the language or English, with
+// `:placeholders` replaced from name/value pairs. A key starting with `alfakit::` is one of
+// AlfaKit's strings (T). A key no line has is returned as it is.
+func (t Translator) Translate(key string, replace ...string) string {
+	if own, ok := strings.CutPrefix(key, "alfakit::"); ok {
+		return t.T(own, replace...)
+	}
+	if line, ok := t.app.line(t.Locale(), key); ok {
+		return replacePlaceholders(line, replace)
+	}
+	return replacePlaceholders(key, replace)
+}
 
 // Locale is the translator's language code.
 func (t Translator) Locale() string {

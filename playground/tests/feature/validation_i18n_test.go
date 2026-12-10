@@ -60,17 +60,70 @@ func TestValidationMessagesFollowTheLanguage(t *testing.T) {
 	client.Get("/admin/register").AssertOK().
 		AssertProp("errors.name", arabicMessage(ar["max.string"], "attribute", tr.T("auth.register.name"), "max", "255"))
 
-	// A resource form: the label is the developer's ("Title"), the sentence Arabic.
+	// A resource form: the title's label is a translation key (`posts.fields.title`, with
+	// TranslateLabel) the messages name it by in Arabic; the status keeps the developer's
+	// generated label ("Status"), in an Arabic sentence.
 	admin, _ := panel(t)
 	admin = admin.WithHeader("Accept-Language", "ar")
 	create := token(t, admin, "/admin/posts/create")
 	admin.WithHeader("Accept", "application/json").
 		PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "action": "create", "data": map[string]any{"title": strings.Repeat("a", 121), "status": "nope"}}).
 		AssertUnprocessable().
-		AssertJSONPath("errors.title.0", arabicMessage(ar["max.string"], "attribute", "title", "max", "120")).
+		AssertJSONPath("errors.title.0", arabicMessage(ar["max.string"], "attribute", "العنوان", "max", "120")).
 		AssertJSONPath("errors.status.0", arabicMessage(ar["in"], "attribute", "status"))
 	admin.WithHeader("Accept", "application/json").
 		PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "action": "create", "data": map[string]any{}}).
 		AssertUnprocessable().
-		AssertJSONPath("errors.title.0", arabicMessage(ar["required"], "attribute", "title"))
+		AssertJSONPath("errors.title.0", arabicMessage(ar["required"], "attribute", "العنوان"))
+}
+
+// TestTranslatedLabelsFollowTheLanguage opens the post form in Arabic and in English: the
+// title's label is the key `posts.fields.title` looked up in the app's strings
+// (resources/lang/<locale>/posts.json), and a create without a title names the field by it
+// in the Arabic message.
+func TestTranslatedLabelsFollowTheLanguage(t *testing.T) {
+	ar := arabicValidation(t)
+	admin, _ := panel(t)
+	for _, c := range []struct{ locale, want string }{{"ar", "العنوان"}, {"en", "Title"}, {"ar", "العنوان"}} {
+		locale, want := c.locale, c.want
+		client := admin.WithHeader("Accept-Language", locale)
+		res := client.Get("/admin/posts/create").AssertOK().AssertProp("alfakit.localization.code", locale)
+		title := findField(t, res.Prop[[]any]("page.content.0.components"), "title")
+		if title["label"] != want {
+			t.Errorf("%s: label %v, want %q", locale, title["label"], want)
+		}
+	}
+	arabic := admin.WithHeader("Accept-Language", "ar")
+	create := token(t, arabic, "/admin/posts/create")
+	arabic.WithHeader("Accept", "application/json").
+		PostJSON("/admin/_alfakit/actions", map[string]any{"token": create, "action": "create", "data": map[string]any{"status": "draft"}}).
+		AssertUnprocessable().
+		AssertJSONPath("errors.title.0", arabicMessage(ar["required"], "attribute", "العنوان"))
+}
+
+// findField is the component of a schema with that state path, searched depth first.
+func findField(t *testing.T, components []any, path string) map[string]any {
+	t.Helper()
+	var found map[string]any
+	var walk func([]any)
+	walk = func(components []any) {
+		for _, c := range components {
+			m, _ := c.(map[string]any)
+			if m == nil || found != nil {
+				continue
+			}
+			if m["statePath"] == path {
+				found = m
+				return
+			}
+			if children, ok := m["schema"].([]any); ok {
+				walk(children)
+			}
+		}
+	}
+	walk(components)
+	if found == nil {
+		t.Fatalf("no field %s", path)
+	}
+	return found
 }

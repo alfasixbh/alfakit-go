@@ -23,7 +23,8 @@ const templateIndex = "__INDEX__"
 // addToLabel is the default add button label ("Add to items"): key is `forms.repeater.add`
 // or `forms.builder.add`.
 func addToLabel(s *Scope, key, label string) string {
-	return translatorOf(s).T(key, "label", forSentence(label))
+	t := translatorOf(s)
+	return t.T(key, "label", forSentence(label, t.Locale()))
 }
 
 // prefixPaths makes the state paths (and the keys equal to them) of rendered components
@@ -500,7 +501,7 @@ func (f *Repeater) ToSchema(c *SchemaContext) Map {
 	m["template"] = renderItem(f.components, empty, path+"."+templateIndex)
 	m["templateState"] = mapOrEmptyList(templateState(f.components, s))
 	putBool(m, "simple", f.simple)
-	f.list.controls(s, "forms.repeater.add", f.LabelText(), m)
+	f.list.controls(s, "forms.repeater.add", f.labelIn(s), m)
 	putValue(m, "grid", f.grid)
 	if !f.simple && len(f.table) > 0 {
 		fields := Fields(f.components, empty)
@@ -617,6 +618,7 @@ type Block struct {
 	previewComponent string
 	components       []Component
 	labelUsing       func(state map[string]any, index int) string
+	translateLabel   bool
 	summary          func(state map[string]any, index int) string
 	preview          func(state map[string]any, index int) string
 }
@@ -635,6 +637,10 @@ func (b *Block) LabelUsing(label func(state map[string]any, index int) string) *
 	b.labelUsing = label
 	return b
 }
+
+// TranslateLabel looks the block's label (and LabelUsing's) up in the app's strings in the
+// request's language, as PHP's `translateLabel()` on a block.
+func (b *Block) TranslateLabel() *Block { b.translateLabel = true; return b }
 
 // Icon is the block's icon in the picker and its items.
 func (b *Block) Icon(icon string) *Block { b.icon = icon; return b }
@@ -672,6 +678,16 @@ func (b *Block) labelText() string {
 		return b.label
 	}
 	return LabelFromName(b.name, false)
+}
+
+// itemLabel is the label of an item with its data (nil and -1 for the block itself), in the
+// scope's language with TranslateLabel (PHP Block::getItemLabel).
+func (b *Block) itemLabel(s *Scope, data map[string]any, index int) string {
+	label := b.labelText()
+	if b.labelUsing != nil {
+		label = b.labelUsing(data, index)
+	}
+	return translateLabel(s, b.translateLabel, label)
 }
 
 func (b *Block) iconValue() any {
@@ -802,10 +818,7 @@ func (f *Builder) ToSchema(c *SchemaContext) Map {
 			continue
 		}
 		data := asState(item["data"])
-		label := block.labelText()
-		if block.labelUsing != nil {
-			label = block.labelUsing(data, i)
-		}
+		label := block.itemLabel(s, data, i)
 		index := strconv.Itoa(i)
 		entry := Map{"key": index, "type": block.name, "label": label, "icon": block.iconValue(), "columns": block.blockColumns(),
 			"schema": renderItem(block.components, repeaterItemScope(s, data), path+"."+index+".data")}
@@ -823,12 +836,9 @@ func (f *Builder) ToSchema(c *SchemaContext) Map {
 	empty := s.WithState(map[string]any{})
 	blocks := []Map{}
 	for _, block := range f.blocks {
-		entry := Map{"name": block.name, "label": block.labelText(), "icon": block.iconValue(), "columns": block.blockColumns(),
+		entry := Map{"name": block.name, "label": block.itemLabel(s, nil, -1), "icon": block.iconValue(), "columns": block.blockColumns(),
 			"schema": renderItem(block.components, empty, path+"."+templateIndex+".data"),
 			"state":  Map{"type": block.name, "data": mapOrEmptyList(templateState(block.components, s))}}
-		if block.labelUsing != nil {
-			entry["label"] = block.labelUsing(nil, -1)
-		}
 		putString(entry, "description", block.description)
 		putString(entry, "group", block.group)
 		putInt(entry, "maxItems", block.maxItems)
@@ -855,7 +865,7 @@ func (f *Builder) ToSchema(c *SchemaContext) Map {
 	putBool(m, "blockActionsMenu", f.blockActionsMenu)
 	putBool(m, "blockPreviews", f.blockPreviews)
 	putBool(m, "interactivePreviews", f.blockPreviews && f.interactivePreviews)
-	f.list.controls(s, "forms.builder.add", f.LabelText(), m)
+	f.list.controls(s, "forms.builder.add", f.labelIn(s), m)
 	m["virtualize"] = f.list.virtualize()
 	return m
 }

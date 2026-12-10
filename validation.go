@@ -188,7 +188,7 @@ func validatePass(ctx context.Context, t Translator, data map[string]any, rules 
 		specs = append(specs, fieldSpec{
 			ptr:   tree.pointer(target.Elem(), strings.Split(path, ".")),
 			rules: translateRules(t, field.checks()),
-			label: forSentence(field.Label),
+			label: forSentence(field.Label, t.Locale()),
 		})
 	}
 	return validation.Validator{}.Validate(ctx, validation.Input{Target: target.Interface(), Data: data, Fields: specs})

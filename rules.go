@@ -31,7 +31,7 @@ func blockLimits(blocks []*Block, s *Scope) validation.Rule {
 				}
 			}
 			if count > *block.maxItems {
-				message := translatorOf(s).Choice("forms.builder.block_max_items", *block.maxItems, "block", block.labelText())
+				message := translatorOf(s).Choice("forms.builder.block_max_items", *block.maxItems, "block", translateLabel(s, block.translateLabel, block.labelText()))
 				return &validation.Failure{Rule: "max", Message: message}
 			}
 		}

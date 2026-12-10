@@ -29,7 +29,7 @@ func (Posts) Source() alfakit.DataSource             { return posts }
 func (Posts) Form(s *alfakit.Scope) *alfakit.Form {
 	return alfakit.NewForm(
 		alfakit.NewSection("Content",
-			alfakit.NewTextInput("title").Required().MaxLength(120).HintAction(suggestTitle()),
+			alfakit.NewTextInput("title").Label("posts.fields.title").TranslateLabel().Required().MaxLength(120).HintAction(suggestTitle()),
 			alfakit.NewSelect("status").Required().Options(
 				alfakit.Option{Value: "draft", Label: "Draft"},
 				alfakit.Option{Value: "review", Label: "Review"},

@@ -73,9 +73,23 @@ func snake(text string) string {
 	return b.String()
 }
 
+// translateLabel is a label looked up in the app's strings in the scope's language when
+// translate is set (PHP `__($label)`), else the label.
+func translateLabel(s *Scope, translate bool, label string) string {
+	if !translate {
+		return label
+	}
+	return translatorOf(s).Translate(label)
+}
+
 // forSentence is a label as it reads inside a sentence ("The :attribute field is
-// required."): first letter lower-cased, except acronyms ("SEO title").
-func forSentence(label string) string {
+// required."): first letter lower-cased, except acronyms ("SEO title") and in languages
+// that capitalise nouns (German, Luxembourgish), as PHP's Labels::forSentence.
+func forSentence(label, locale string) string {
+	language, _, _ := strings.Cut(strings.ReplaceAll(locale, "-", "_"), "_")
+	if language = strings.ToLower(language); language == "de" || language == "lb" {
+		return label
+	}
 	first, _, _ := strings.Cut(label, " ")
 	if utf8.RuneCountInString(first) > 1 && first == strings.ToUpper(first) {
 		return label

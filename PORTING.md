@@ -74,7 +74,8 @@ idiomatic Go.
   - authentication: `auth.go` (options and the login, registration, password reset, email
     verification and profile pages), `auth_endpoints.go` (their routes and form actions).
   - languages: `localization.go` (locales, direction, the switcher, resolving the request's
-    locale), `i18n.go` (`Translator`, `T`, `Choice`); `lang/*.json` are AlfaKit's PHP strings,
+    locale), `i18n.go` (`Translator`, `T`, `Choice`, `Translate`), `translations.go` (the
+    app's own strings, `Panel.Translations`; see "Translated labels"); `lang/*.json` are AlfaKit's PHP strings,
     regenerated with `ALFAKIT_PATH=~/Herd/alfakit php lang/generate.php`;
     `validation_messages.go` and `lang/validation/*.json` are Laravel's validation messages
     from Laravel Lang (see "Validation messages").
@@ -186,6 +187,26 @@ Playwright comes from `~/Herd/alfakit/e2e` (read-only use).
   and `custom` lines are not used. The authentication pages and the locale endpoint wrap
   their rules the same way; the authentication pages label their fields with the same keys
   as PHP's pages. Items of `rule.Each` are named by their path (`tags.1`) in every language.
+- **Translated labels.** PHP's `translateLabel()` (the `HasLabel` trait of schema
+  components, and Builder `Block`) passes the label, set or generated from the name, to
+  `__()`. Go has no app-wide translator, so an app hands its own strings to the panel:
+  `Panel.Translations(alfakit.MustLoadTranslations(fsys, "lang"))` reads `<locale>.json`
+  (Laravel's JSON strings) and `<locale>/<group>.json` (a PHP group file as JSON: the key
+  `posts.fields.title` is `fields.title` in `posts.json`). `Translator.Translate(key)` is
+  `__()` as Laravel's `Translator::get` looks keys up: the language's JSON string first (the
+  key as written, dots and all), then the group line in the language and then in English;
+  a missing key, or one naming a whole group, is returned as written; `alfakit::` keys read
+  AlfaKit's strings. Panel.Scope gives the request's translator the panel's strings.
+  `TranslateLabel()` exists where PHP has it: fields, entries, layout components (a
+  section's heading, `HeadingUsing` included) and blocks (their item labels too); PHP's
+  columns, filters and actions have no `translateLabel()`, so neither do Go's. The label
+  is translated per request (`labelIn(s)`); `LabelText()` stays the label as set or
+  generated. Validation messages, repeater/builder add buttons and nested rules (tags items,
+  translatable languages, slider values, repeater fields) use the translated label;
+  `forSentence` keeps the case in German and Luxembourgish, as PHP's `Labels::forSentence`.
+  A tab's slug is still made from the untranslated label (PHP slugs the translated one).
+  Go has no `configureUsing()`, so there is no switch for every field at once, and
+  `TranslateLabel()` takes no `false` (PHP's `translateLabel(false)`).
 - **Errors and flash.** Invalid forms answer `web.InvalidErrors(errors)`: Inertia visits are
   redirected back with the errors in the session, JSON requests get a 422. Toasts and the
   action result go through `inertia.Flash` (`notify` in `endpoints.go`).
@@ -293,7 +314,10 @@ cases you skip with the reason.
   custom aggregates, query narrowing or formatting. Saving a cell or a new order runs no
   database transaction.
 - Tables format dates, numbers and money with the layout area's helpers and the scope's
-  `Formatting` (a column's own locale or timezone wins); one clock, `Scope.Now()`.
+  `Formatting` (a column's own locale or timezone wins); one clock, `Scope.Now()`. The
+  scope's `Formatting` comes from `Panel.Scope` with the panel's `Currency` and `Timezone`,
+  PHP's `alfakit()->getCurrency()` / `getTimezone()`: money and date columns, entries,
+  `MoneyInput` and `DatePicker` that set none use them (`TestPanelCurrencyAndTimezoneAreTheDefaults`).
 - Table, filter and summary default texts are translation keys resolved with the scope's
   translator; the select column's "The selected … is invalid." is Laravel's `in` message in
   the scope's language.

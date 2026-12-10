@@ -19,12 +19,32 @@ release (v0.2, v0.3) may change the API.
 - `ValidateIn(ctx, translator, data, rules)` (`Validate` in a language),
   `Translator.ValidationMessage(rule, kind)` and `TranslateRules(translator, rules...)` for
   validating with Laravel Go directly.
+- `TranslateLabel()` on fields, entries, layout components and builder blocks, as PHP's
+  `translateLabel()`: the label, set (a key such as `posts.fields.title`) or generated from
+  the name ("Published at"), is looked up in the app's own strings in the request's
+  language, and validation messages name the field by it ("حقل العنوان مطلوب.").
+- The app's own strings: `Panel.Translations(alfakit.MustLoadTranslations(fsys, "lang"))`
+  reads Laravel-style `lang/<locale>.json` JSON strings and `lang/<locale>/<group>.json`
+  groups (`LoadTranslations`, `NewTranslations`, `AddStrings`, `AddGroup`);
+  `Translator.Translate(key)` is PHP's `__()` on them, looked up as Laravel does (JSON
+  string, then the group line in the language and in English, else the key).
+  `Translator.WithTranslations` attaches them to a translator of your own.
 
 ### Changed
 
 - The authentication pages name their fields by their translated labels in validation
   messages, as PHP's pages do ("The email address field is required." where it was "The
   email field …").
+- Labels inside German and Luxembourgish validation messages keep their capital letter, as
+  PHP's `Labels::forSentence` does for languages that capitalise nouns.
+- The playground's post title is labelled with the key `posts.fields.title`
+  (`resources/lang/<locale>/posts.json`): "العنوان" in Arabic.
+
+### Fixed
+
+- `MoneyInput` and `DatePicker` (with a time) default to the panel's `Currency()` and
+  `Timezone()`, as PHP's do, instead of USD and UTC. Money and date columns and entries
+  already followed the panel; a test now proves it for a panel in BHD and Asia/Bahrain.
 
 ## [0.2.0] - 2026-12-09
 

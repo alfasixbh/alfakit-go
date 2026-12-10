@@ -148,7 +148,7 @@ func (f *TagsInput) Dehydrate(value any, s *Scope) (any, bool) {
 func (f *TagsInput) Rules(s *Scope) FieldRules {
 	own := []Rule{NewRule("array", isArray)}
 	if len(f.nestedRules) > 0 {
-		own = append(own, Rule{Check: eachItem(s, f.LabelText(), f.nestedRules)})
+		own = append(own, Rule{Check: eachItem(s, f.labelIn(s), f.nestedRules)})
 	}
 	return f.baseRules(s, own...)
 }

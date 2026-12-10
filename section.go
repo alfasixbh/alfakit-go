@@ -131,12 +131,12 @@ func (c *Section) Actions() []*Action {
 // headingFor is the heading for the scope.
 func (c *Section) headingFor(s *Scope) string {
 	if c.headingUsing != nil {
-		return c.headingUsing(s)
+		return translateLabel(s, c.translateLabel, c.headingUsing(s))
 	}
 	if c.labelHidden {
 		return ""
 	}
-	return c.labelText()
+	return c.labelIn(s)
 }
 
 // ToSchema is the section in the schema contract.

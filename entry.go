@@ -42,6 +42,7 @@ type entryBase[T any] struct {
 	id              string
 	label           *string
 	labelHidden     bool
+	translateLabel  bool
 	typeOverride    string
 	disabled        Condition
 	hidden          Condition
@@ -95,6 +96,11 @@ func (e *entryBase[T]) Name() string { return e.name }
 
 // Label sets the label (default: made from the name, `customer.name` → "Customer").
 func (e *entryBase[T]) Label(label string) T { e.label = &label; return e.self }
+
+// TranslateLabel looks the label up in the app's strings (Panel.Translations) in the
+// request's language, as PHP's `translateLabel()` passes it to `__()`: a set label can be a
+// key (`posts.fields.title`) and a generated one a JSON string.
+func (e *entryBase[T]) TranslateLabel() T { e.translateLabel = true; return e.self }
 
 // HiddenLabel hides the label.
 func (e *entryBase[T]) HiddenLabel() T { e.labelHidden = true; return e.self }
@@ -320,6 +326,11 @@ func (e *entryBase[T]) LabelText() string {
 	return LabelFromName(e.name, true)
 }
 
+// labelIn is the label in the scope's language (translated with TranslateLabel).
+func (e *entryBase[T]) labelIn(s *Scope) string {
+	return translateLabel(s, e.translateLabel, e.LabelText())
+}
+
 func (e *entryBase[T]) isDisabled(ctx *SchemaContext) bool {
 	return e.disabled.eval(ctx.Scope) || ctx.Disabled
 }
@@ -388,7 +399,7 @@ func (e *entryBase[T]) render(kind string, ctx *SchemaContext, props Map, state,
 	}
 	putString(m, "id", e.id)
 	if !e.labelHidden {
-		m["label"] = e.LabelText()
+		m["label"] = e.labelIn(s)
 	}
 	putBool(m, "disabled", e.isDisabled(ctx))
 	putValue(m, "columnSpan", spanOf(e.columnSpan))
