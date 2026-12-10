@@ -8,6 +8,8 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-10
+
 ### Security
 
 - Changing the email address on the profile page kept the user verified and sent no email,
@@ -281,7 +283,8 @@ MFA, tenancy, import and export, plugins, clusters, real-time broadcasting, Morp
 table tabs and saved views, and the internal endpoints the panel does not advertise (see
 `PORTING.md`).
 
-[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/alfasixbh/alfakit-go/compare/v0.1.1...v0.2.0
