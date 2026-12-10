@@ -8,6 +8,8 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-10
+
 ### Added
 
 - Recent records in the command palette: `RecentRecords(n)` (default 5) was accepted but
@@ -252,7 +254,8 @@ MFA, tenancy, import and export, plugins, clusters, real-time broadcasting, Morp
 table tabs and saved views, and the internal endpoints the panel does not advertise (see
 `PORTING.md`).
 
-[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/alfasixbh/alfakit-go/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/alfasixbh/alfakit-go/compare/v0.1.0...v0.1.1
