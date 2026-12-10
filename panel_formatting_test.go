@@ -25,7 +25,7 @@ func TestPanelCurrencyAndTimezoneAreTheDefaults(t *testing.T) {
 
 	// A table: rating 5 is money, published_at a UTC time shown three hours later.
 	table := posts().DefaultSort("id", "asc").Columns(
-		NewTextColumn("rating").Money(""),
+		NewTextColumn("rating").Money(),
 		NewTextColumn("published_at").DateTime(),
 		NewTextColumn("id").Money("USD"),
 		NewTextColumn("created_at").DateTime().Timezone("UTC"),
@@ -112,4 +112,22 @@ func cellText(cell any) string {
 	}
 	text, _ := cell.(string)
 	return text
+}
+
+// TestTextColumnMoneyCurrencyIsOptional checks that TextColumn.Money takes its currency as
+// an optional argument, as TextEntry.Money does: none (or "") leaves it to the panel's
+// currency, and a code is kept.
+func TestTextColumnMoneyCurrencyIsOptional(t *testing.T) {
+	for _, tc := range []struct {
+		column *TextColumn
+		want   string
+	}{
+		{NewTextColumn("price").Money(), ""},
+		{NewTextColumn("price").Money(""), ""},
+		{NewTextColumn("price").Money("EUR"), "EUR"},
+	} {
+		if tc.column.money == nil || tc.column.money.currency != tc.want {
+			t.Errorf("money: %+v, want currency %q", tc.column.money, tc.want)
+		}
+	}
 }

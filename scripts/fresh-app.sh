@@ -10,6 +10,7 @@
 # is React's, so for vue and svelte the installer adds the framework, its Vite plugin and the
 # panel's own entry beside the application's React pages.
 # Needs Go 1.27, the laravel CLI (~/.laravel/bin), npm and Playwright (see generated-app.mjs).
+# SWITCH_FROM=react installs that renderer first and then switches to this one with --force.
 # The application uses SQLite, or the empty database ALFAKIT_DATABASE_URL names
 # (mysql://, mariadb:// or postgres://; create it first). It stops the server it starts.
 set -euo pipefail
@@ -49,7 +50,13 @@ perl -0pi -e 's#import \(\n\tlaravel "go.laravel.com"#import (\n\talfakit "githu
 go mod tidy
 go build -o app .
 
-./app alfakit:install --renderer="$renderer" < /dev/null
+if [ -n "${SWITCH_FROM:-}" ]; then
+	# Installed for another renderer first, then switched as the README says (--force).
+	./app alfakit:install --renderer="$SWITCH_FROM" < /dev/null
+	./app alfakit:install --renderer="$renderer" --force < /dev/null
+else
+	./app alfakit:install --renderer="$renderer" < /dev/null
+fi
 
 cat > database/migrations/2026_12_09_000000_create_blog_tables.go <<'EOF'
 package migrations

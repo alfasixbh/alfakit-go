@@ -47,7 +47,7 @@ func (Posts) Form(s *alfakit.Scope) *alfakit.Form {
 // HeaderActions: on the list a "New post" button, a CSV download and a modal form that
 // sends a notification; on the view page Edit; on the create and edit pages View, an archive
 // action that asks for the password (remembered for a minute) and runs at most twice a
-// minute, and Delete.
+// minute, and Delete (View and Delete need a record, so the create page hides them).
 func (Posts) HeaderActions(page string, s *alfakit.Scope) []alfakit.ActionItem {
 	if page == "view" {
 		return []alfakit.ActionItem{alfakit.NewEditAction()}

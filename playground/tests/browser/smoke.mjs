@@ -54,6 +54,8 @@ await check('create: errors', async () => {
   await page.goto(`${base}/admin/posts/create`)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.getByText('The title field is required.').waitFor({ timeout: 5000 })
+  // HeaderActions returns Delete for the create page too: with no record it is hidden.
+  if (await page.getByRole('button', { name: 'Delete', exact: true }).count()) throw new Error('Delete on the create page')
 })
 await check('create', async () => {
   await page.getByRole('textbox', { name: 'Title' }).fill(title)
@@ -74,6 +76,8 @@ await check('edit', async () => {
   const value = await page.getByRole('textbox', { name: 'Title' }).inputValue()
   if (value !== `${title} edited`) throw new Error(value)
   if (!(await page.getByRole('switch').getAttribute('aria-checked')).includes('true')) throw new Error('toggle not saved')
+  // The header's Delete, hidden on the create page, is here with the record.
+  if (!(await page.getByRole('button', { name: 'Delete', exact: true }).count())) throw new Error('no Delete on the edit page')
 })
 await check('delete', async () => {
   await page.goto(`${base}/admin/posts?search=${encodeURIComponent(title)}`)

@@ -994,6 +994,13 @@ func (a *Action) IsAuthorized(c *ActionContext) bool {
 	}
 	// A bulk action's ability is checked per selected record when it runs.
 	if a.ability != "" && c.Owner != nil && !a.bulk {
+		// A record ability without a record (DeleteAction among a create page's header
+		// actions) denies, as PHP's Resource::can() does for a policy method that takes the
+		// record: the action is hidden instead of failing when it runs. (PHP's ViewAction asks
+		// viewAny instead for actions offered before their record, which Go does not port.)
+		if c.Record == nil && a.ability.needsRecord() {
+			return false
+		}
 		scope := c.Scope
 		if c.Record != nil {
 			scope = scope.WithRecord(c.Record)

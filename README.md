@@ -93,11 +93,12 @@ For Vue it adds `@alfakit/vue`, `vue`, `@inertiajs/vue3` and `@vitejs/plugin-vue
 in `vite.config.ts`); for Svelte `@alfakit/svelte`, `svelte`, `@inertiajs/svelte` and
 `@sveltejs/vite-plugin-svelte` (with `svelte()`, and a `svelte.config.js` that preprocesses
 TypeScript). The panel's entry is `resources/js/alfakit/app.ts`; the panels use
-`resources/js/pages/Error.vue` (or `.svelte`) as their error page when there is one. Without
+`resources/js/pages/Error.vue` (or `.svelte`) as their error page, which the installer writes
+when the application has none. Without
 `--renderer` the installer keeps the renderer already installed, else picks it from
 `package.json` (`@inertiajs/vue3`, `@inertiajs/svelte`, else React). Switching an installed
-panel to another renderer needs `--force`; `alfakit:doctor` checks the chosen renderer's
-setup.
+panel to another renderer needs `--force`; the installer leaves the old renderer's entry for
+you to delete with its Vite input. `alfakit:doctor` checks the chosen renderer's setup.
 
 ## Quick start
 

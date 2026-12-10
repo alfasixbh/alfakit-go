@@ -386,6 +386,19 @@ cases you skip with the reason.
 - One HTML sanitiser (`html.go` `SanitizeHTML`, Symfony's rules: unknown elements are dropped
   with their content). RichEditor's `LinkProtocols` then removes the `href` of links with
   other schemes (PHP `dropDisallowedLinks`).
+- Record actions: an action whose ability is about one record (`view`, `update`, `delete`,
+  `restore`, `forceDelete`, `replicate`) is unauthorised, so hidden, where there is no record
+  (a `DeleteAction` among a create page's header actions). PHP denies only when the
+  resource's policy method takes the record (without a policy it allows, and the action 404s
+  when it runs); Go has no policy methods to inspect, so it denies whenever the record is
+  missing, with or without an `Authorizer` (`TestRecordActionsNeedARecord`). PHP's
+  `ViewAction` asks `viewAny` without a record for actions offered before their record
+  (calendar events), which are not ported.
+- `alfakit:install` (no PHP counterpart for the error page: PHP's panels render errors with
+  Laravel's handler): a Vue or Svelte install writes `resources/js/pages/Error.vue` (or
+  `.svelte`) when the application has none, beside the starter's `Error.tsx`, so
+  `ErrorPage("Error")` always names a registered page. As PHP's installer, it does not delete
+  another renderer's entry; it warns about it once.
 - An action form's fields that the browser did not send take the action's own record's values
   (none for a create action), not the page record a relation manager's scope carries.
 - Forms fixtures skipped (`fields_fixtures_test.go` `fieldSkips`): MorphToSelect (polymorphic sources), BelongsToMany and HasMany fields

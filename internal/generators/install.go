@@ -3,6 +3,7 @@ package generators
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -137,12 +138,22 @@ func (m *MakePanel) run(ctx context.Context, c *console.Console) error {
 }
 
 // frontend writes the renderer's entry, stylesheet and root view, adds the npm packages, the
-// Vite input and (for Vue and Svelte) the framework's Vite plugin, and for Svelte
-// svelte.config.js. It reports whether package.json changed.
+// Vite input and (for Vue and Svelte) the framework's Vite plugin and an Error page when the
+// application has none, and for Svelte svelte.config.js. It reports whether package.json
+// changed.
 func (a *app) frontend(r renderer, force bool) (bool, error) {
 	result, err := a.edit("package.json", func(source string) (string, error) { return addPackages(source, r.packages) })
 	if err != nil {
 		return false, err
+	}
+	// Vue and Svelte get an Error page beside the starter's React one (Error.tsx) when the
+	// entry is written: the panels render 403 and 404s with it, and the application's own
+	// Inertia middleware answers a panel's visits with "Error" too, which the panel's entry
+	// must register or the page is blank. An application's own Error page is kept.
+	if r.name != "react" && !a.exists(r.errorPage()) && (force || !a.exists(r.entry)) {
+		if _, err := a.write(r.errorPage(), render("Error."+r.name+".stub", nil), false); err != nil {
+			return false, err
+		}
 	}
 	data := struct {
 		ErrorPage       bool
@@ -157,26 +168,57 @@ func (a *app) frontend(r renderer, force bool) (bool, error) {
 	if _, err := a.write("resources/views/alfakit.html", render("alfakit.html.stub", data), force); err != nil {
 		return false, err
 	}
+	// One edit for the input and the plugin, so one line says what happened to the file.
 	vite := a.viteConfig()
-	if _, err := a.edit(vite, func(source string) (string, error) { return addViteInput(source, r.entry) }); err != nil {
+	if _, err := a.edit(vite, func(source string) (string, error) { return a.addViteEntry(vite, source, r) }); err != nil {
 		return false, err
-	}
-	if r.name != "react" {
-		if _, err := a.edit(vite, func(source string) (string, error) { return addVitePlugin(source, r.plugin) }); err != nil {
-			return false, err
-		}
 	}
 	if r.name == "svelte" {
 		if err := a.svelteConfig(); err != nil {
 			return false, err
 		}
 	}
+	// Vue and Svelte share an entry: one warning per file.
+	warned := map[string]bool{}
 	for _, other := range rendererNames {
-		if entry := renderers[other].entry; entry != r.entry && a.exists(entry) {
+		if entry := renderers[other].entry; entry != r.entry && !warned[entry] && a.exists(entry) {
+			warned[entry] = true
 			a.c.Warnf("%s is the entry of another renderer: delete it and its Vite input (the panels now load %s).", entry, r.entry)
 		}
 	}
 	return result == updated, nil
+}
+
+// addViteEntry adds the renderer's entry to the Vite inputs and, for Vue and Svelte, the
+// framework's plugin. When only one of them finds its anchor, the other is written and the
+// missing one's hint is printed.
+func (a *app) addViteEntry(file, source string, r renderer) (string, error) {
+	var hints []string
+	out := source
+	steps := []func(string) (string, error){func(s string) (string, error) { return addViteInput(s, r.entry) }}
+	if r.name != "react" {
+		steps = append(steps, func(s string) (string, error) { return addVitePlugin(s, r.plugin) })
+	}
+	for _, step := range steps {
+		changed, err := step(out)
+		var hint errNoAnchor
+		switch {
+		case errors.As(err, &hint):
+			hints = append(hints, hint.hint)
+		case err != nil:
+			return "", err
+		default:
+			out = changed
+		}
+	}
+	if len(hints) == 0 {
+		return out, nil
+	}
+	if source == "" || out == source {
+		return "", errNoAnchor{hint: strings.Join(hints, " ")}
+	}
+	a.c.Warnf("Could not update %s completely. %s", file, strings.Join(hints, " "))
+	return out, nil
 }
 
 // viteConfig is the application's Vite config file.

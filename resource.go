@@ -68,6 +68,17 @@ const (
 	AbilityReplicate   Ability = "replicate"
 )
 
+// needsRecord reports whether the ability is about one record (view, update, delete,
+// restore, forceDelete, replicate), so an action that needs it has nothing to act on
+// without a record.
+func (a Ability) needsRecord() bool {
+	switch a {
+	case AbilityView, AbilityUpdate, AbilityDelete, AbilityRestore, AbilityForceDelete, AbilityReplicate:
+		return true
+	}
+	return false
+}
+
 // HeaderActioned sets the header actions of a resource's pages (`list`, `create`,
 // `edit`): by default the list has a "New …" button (CreateAction) and the others none.
 // Build them for the scope; prebuilt actions read the resource from their context.

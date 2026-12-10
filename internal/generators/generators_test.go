@@ -77,8 +77,8 @@ func assertContains(t *testing.T, file, source string, parts ...string) {
 	}
 }
 
-// createBlogTables makes categories, posts (one column of each kind --generate maps) and
-// comments.
+// createBlogTables makes categories, posts (one column of each kind --generate maps),
+// comments and tags (no date or time column).
 func createBlogTables(ctx context.Context) error {
 	if err := schema.Create(ctx, "categories", func(table *schema.Blueprint) {
 		table.ID()
@@ -109,12 +109,20 @@ func createBlogTables(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	return schema.Create(ctx, "comments", func(table *schema.Blueprint) {
+	if err := schema.Create(ctx, "comments", func(table *schema.Blueprint) {
 		table.ID()
 		table.ForeignID("post_id").Constrained()
 		table.Text("body")
 		table.String("author_name")
 		table.Timestamps()
+	}); err != nil {
+		return err
+	}
+	// No date or time column: the generated resource must still compile (no unused import).
+	return schema.Create(ctx, "tags", func(table *schema.Blueprint) {
+		table.ID()
+		table.String("name")
+		table.Integer("weight").Default(0)
 	})
 }
 
@@ -212,13 +220,11 @@ func TestInstallDetectsTheRendererFromInertia(t *testing.T) {
 
 	client.Command("alfakit:install --no-npm").AssertSuccessful().AssertErrorOutputContains("Installing AlfaKit for svelte")
 	assertContains(t, "package.json", readFile(t, dir, "package.json"), `"@alfakit/svelte": "`+AlfakitVersion+`"`)
-	// No Error.svelte: the panel has no error page (Error.tsx is React's).
-	if panel := readFile(t, dir, "admin/admin.go"); strings.Contains(panel, "ErrorPage(") {
-		t.Errorf("the panel uses the React Error page:\n%s", panel)
-	}
-	if entry := readFile(t, dir, renderers["svelte"].entry); strings.Contains(entry, "import Error") {
-		t.Errorf("the entry imports an Error page:\n%s", entry)
-	}
+	// No Error.svelte (Error.tsx is React's): the installer writes one, which the entry
+	// registers and the panel renders errors with.
+	assertContains(t, "Error.svelte", readFile(t, dir, renderers["svelte"].errorPage()), "{error.status}", "{error.message}", "border-e")
+	assertContains(t, "admin/admin.go", readFile(t, dir, "admin/admin.go"), `ErrorPage("Error")`)
+	assertContains(t, renderers["svelte"].entry, readFile(t, dir, renderers["svelte"].entry), "import Error from '../pages/Error.svelte';")
 }
 
 func TestInstallSwitchesTheRendererOnlyWithForce(t *testing.T) {
@@ -236,6 +242,78 @@ func TestInstallSwitchesTheRendererOnlyWithForce(t *testing.T) {
 	assertContains(t, "alfakit.css", readFile(t, dir, "resources/css/alfakit.css"), "@alfakit/vue/styles.css")
 	// Detected from the root view from now on, though package.json still has @alfakit/react.
 	client.Command("alfakit:install --no-npm").AssertSuccessful().AssertErrorOutputContains("Installing AlfaKit for vue")
+}
+
+// TestSwitchingTheRendererKeepsAWorkingErrorPage switches a React install (whose panels
+// render errors with resources/js/pages/Error.tsx) to Vue and to Svelte with --force. The
+// panels keep ErrorPage("Error"), so the new renderer gets its own Error page, which its
+// entry registers: without it every 404 was a blank page ("page component Error is not
+// registered"). The installer says once what it did to vite.config.ts and warns once about
+// the old entry.
+func TestSwitchingTheRendererKeepsAWorkingErrorPage(t *testing.T) {
+	for _, name := range []string{"vue", "svelte"} {
+		t.Run(name, func(t *testing.T) {
+			r := renderers[name]
+			dir := newSkeleton(t)
+			client := newClient(t, dir)
+			client.Command("alfakit:install --no-npm").AssertSuccessful()
+			client.Command("make:alfakit-panel team").AssertSuccessful()
+
+			result := client.Command("alfakit:install --no-npm --force --renderer=" + name).AssertSuccessful().
+				AssertErrorOutputContains("Created " + r.errorPage())
+			assertContains(t, r.errorPage(), readFile(t, dir, r.errorPage()), "error.status", "error.message")
+			assertContains(t, r.entry, readFile(t, dir, r.entry), "import Error from '../pages/Error."+r.extension+"';", "        Error,\n")
+			for _, panel := range []string{"admin/admin.go", "team/team.go"} {
+				assertContains(t, panel, readFile(t, dir, panel), `ErrorPage("Error")`)
+			}
+			output := result.Stdout + result.Stderr
+			if n := strings.Count(output, "vite.config.ts"); n != 1 {
+				t.Errorf("%d lines about vite.config.ts, want 1:\n%s", n, output)
+			}
+			assertContains(t, "output", result.Stderr, "Updated vite.config.ts")
+			if n := strings.Count(output, "is the entry of another renderer"); n != 1 {
+				t.Errorf("%d warnings about the old entry, want 1:\n%s", n, output)
+			}
+			assertContains(t, "vite.config.ts", readFile(t, dir, "vite.config.ts"), "'"+r.entry+"'", r.plugin.call)
+
+			// A second run changes nothing, and a new panel uses the Error page too.
+			before := snapshot(t, dir)
+			client.Command("alfakit:install --no-npm").AssertSuccessful().AssertErrorOutputMissing("Updated").AssertErrorOutputMissing("Created")
+			if after := snapshot(t, dir); after != before {
+				t.Error("a second alfakit:install changed files")
+			}
+			client.Command("make:alfakit-panel shop").AssertSuccessful()
+			assertContains(t, "shop/shop.go", readFile(t, dir, "shop/shop.go"), `ErrorPage("Error")`)
+		})
+	}
+}
+
+// TestInstallKeepsTheAppsErrorPage: an application's own Error.svelte is neither
+// overwritten by a forced install nor written when an earlier install's entry is kept.
+func TestInstallKeepsTheAppsErrorPage(t *testing.T) {
+	dir := newSkeleton(t)
+	r := renderers["svelte"]
+	if err := os.WriteFile(filepath.Join(dir, r.errorPage()), []byte("<!-- Error -->\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := newClient(t, dir)
+	client.Command("alfakit:install --no-npm").AssertSuccessful()
+	client.Command("alfakit:install --no-npm --force --renderer=svelte").AssertSuccessful()
+	if got := readFile(t, dir, r.errorPage()); got != "<!-- Error -->\n" {
+		t.Errorf("Error.svelte was overwritten:\n%s", got)
+	}
+	assertContains(t, "admin/admin.go", readFile(t, dir, "admin/admin.go"), `ErrorPage("Error")`)
+
+	// An install from before the Error page was written (an entry without it): a run
+	// without --force leaves it all as it is.
+	if err := os.Remove(filepath.Join(dir, r.errorPage())); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, dir)
+	client.Command("alfakit:install --no-npm").AssertSuccessful().AssertErrorOutputMissing("Created")
+	if after := snapshot(t, dir); after != before {
+		t.Error("alfakit:install without --force changed an earlier install")
+	}
 }
 
 // snapshot is every file of dir with its contents, to compare runs.
@@ -519,17 +597,22 @@ func TestGeneratedCodeCompiles(t *testing.T) {
 		t.Skip("builds an application")
 	}
 	for _, name := range []string{"react", "vue", "svelte"} {
-		t.Run(name, func(t *testing.T) { generateAndCompile(t, name) })
+		t.Run(name, func(t *testing.T) { generateAndCompile(t, name, "") })
 	}
+	// Switched from React with --force, with no Error.svelte of the application's own.
+	t.Run("svelte after react", func(t *testing.T) { generateAndCompile(t, "svelte", "react") })
 }
 
-func generateAndCompile(t *testing.T, renderer string) {
+// generateAndCompile installs the renderer (after the from renderer, with --force, when
+// from is set; else with the application's own Error page in this renderer), generates every
+// kind of file and vets the application.
+func generateAndCompile(t *testing.T, renderer, from string) {
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("no go tool")
 	}
 	dir := newSkeleton(t)
-	if renderer != "react" {
+	if renderer != "react" && from == "" {
 		if err := os.WriteFile(filepath.Join(dir, renderers[renderer].errorPage()), []byte("<!-- Error -->\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -538,8 +621,15 @@ func generateAndCompile(t *testing.T, renderer string) {
 	if err := createBlogTables(client.Context()); err != nil {
 		t.Fatal(err)
 	}
-	client.Command("alfakit:install --no-npm --renderer=" + renderer).AssertSuccessful()
-	client.Command("make:alfakit-panel team").AssertSuccessful()
+	if from != "" {
+		client.Command("alfakit:install --no-npm --renderer=" + from).AssertSuccessful()
+		client.Command("make:alfakit-panel team").AssertSuccessful()
+		client.Command("alfakit:install --no-npm --force --renderer=" + renderer).AssertSuccessful()
+	} else {
+		client.Command("alfakit:install --no-npm --renderer=" + renderer).AssertSuccessful()
+		client.Command("make:alfakit-panel team").AssertSuccessful()
+	}
+	client.Command("make:alfakit-resource Tag --generate --view").AssertSuccessful()
 	client.Command("make:alfakit-resource Post --generate --view").AssertSuccessful()
 	client.Command("make:alfakit-resource Category --generate").AssertSuccessful()
 	client.Command("make:alfakit-resource Comment --generate --nested=Post --panel=team").AssertSuccessful()

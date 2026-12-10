@@ -157,9 +157,9 @@ func (c *TextColumn) tip(kind, format, fallback string) *TextColumn {
 	return c
 }
 
-// Money shows an amount in a currency (`USD`).
-func (c *TextColumn) Money(currency string) *TextColumn {
-	c.money = &columnMoney{currency: currency, decimalPlaces: -1}
+// Money shows an amount in a currency (`USD`); with no currency, the panel's currency.
+func (c *TextColumn) Money(currency ...string) *TextColumn {
+	c.money = &columnMoney{currency: firstOr(currency, ""), decimalPlaces: -1}
 	return c
 }
 

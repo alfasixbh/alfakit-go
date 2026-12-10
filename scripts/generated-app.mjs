@@ -136,6 +136,8 @@ await check('a missing record answers 404', async () => {
   missing = true
   const response = await page.goto(`${base}/admin/posts/999999`)
   if (response.status() !== 404) throw new Error(String(response.status()))
+  // The panel's Error page renders it (a blank page when the entry does not register it).
+  await page.getByText('404', { exact: true }).first().waitFor({ timeout: 5000 })
 })
 await check('no page errors', async () => {
   if (errors.length) throw new Error(errors.join(' | '))

@@ -8,6 +8,31 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+### Changed
+
+- `TextColumn.Money(currency ...string)` takes its currency as an optional argument, as
+  `TextEntry.Money` does: `Money()` shows the amount in the panel's currency. Calls with a
+  currency compile as before.
+
+### Fixed
+
+- Record actions without a record: a `DeleteAction` (or another action whose ability is
+  about one record: view, update, delete, restore, forceDelete, replicate) returned from
+  `HeaderActions` for the create page showed there, and confirming it failed with a 404
+  while the modal stayed open. It is now hidden where there is no record, as PHP denies a
+  record ability without its record.
+- `alfakit:install --renderer=svelte --force` (or `vue`) after a React install left the
+  panels on `ErrorPage("Error")`, written for the starter's `Error.tsx`, with no Error page
+  in the new renderer: every 404 was a blank page ("page component \"Error\" is not
+  registered"). When it writes a Vue or Svelte entry and the application has no
+  `resources/js/pages/Error.vue` (or `.svelte`), the installer now writes one, which the
+  entry registers. This also covers a fresh Vue or Svelte install, whose panels had no error
+  page while the application's own Inertia middleware still answered their visits with
+  "Error"; rerun `alfakit:install --force` on such an install to get it.
+- `alfakit:install` says once what it did to `vite.config.ts` (the Vite input and the Vue or
+  Svelte plugin were two edits, printed as two "Updated" lines), and warns once about an old
+  entry Vue and Svelte share.
+
 ## [0.2.1] - 2026-12-10
 
 ### Added
