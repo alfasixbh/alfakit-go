@@ -1,7 +1,19 @@
 import '../../css/alfakit.css';
 import { createAlfakit } from '@alfakit/react';
 [[- if .ErrorPage]]
-import Error from '../pages/Error';
+import { lazy, Suspense, type ComponentProps } from 'react';
+
+// The application's Error page, loaded when a panel shows an error. Imported lazily so it
+// stays a page of its own in the Vite manifest, which the application's 404s look it up in.
+const ApplicationError = lazy(() => import('../pages/Error'));
+
+function ErrorPage(props: ComponentProps<typeof ApplicationError>) {
+    return (
+        <Suspense>
+            <ApplicationError {...props} />
+        </Suspense>
+    );
+}
 [[- end]]
 
 /**
@@ -20,7 +32,7 @@ void createAlfakit({
     pages: {
 [[- if .ErrorPage]]
         // The panels render 403 and 404 responses with the application's Error page.
-        Error,
+        Error: ErrorPage,
 [[- end]]
     },
 });

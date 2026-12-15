@@ -162,6 +162,13 @@ func (a *app) frontend(r renderer, force bool) (bool, error) {
 	if _, err := a.write(r.entry, render("app."+r.name+".stub", data), force); err != nil {
 		return false, err
 	}
+	// Vue and Svelte entries are TypeScript importing .vue/.svelte files: without a module
+	// declaration the starter's `npm run check` (tsc) cannot resolve them.
+	if r.name != "react" {
+		if _, err := a.write(r.typesShim(), render("env."+r.name+".d.ts.stub", nil), force); err != nil {
+			return false, err
+		}
+	}
 	if _, err := a.write("resources/css/alfakit.css", render("alfakit.css.stub", data), force); err != nil {
 		return false, err
 	}

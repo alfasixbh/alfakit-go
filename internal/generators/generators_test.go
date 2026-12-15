@@ -138,7 +138,16 @@ func TestInstallWiresAPanelAndIsIdempotent(t *testing.T) {
 	entry := renderers["react"].entry
 	assertContains(t, "package.json", readFile(t, dir, "package.json"), `"@alfakit/react": "`+AlfakitVersion+`",`, `"tw-animate-css": "`+TwAnimateVersion+`",`)
 	assertContains(t, "vite.config.ts", readFile(t, dir, "vite.config.ts"), "input: ['resources/css/app.css', 'resources/js/app.tsx', '"+entry+"']")
-	assertContains(t, entry, readFile(t, dir, entry), "from '@alfakit/react';", "createAlfakit(", "import '../../css/alfakit.css';", "import Error from '../pages/Error';", "**/*.tsx')")
+	assertContains(t, entry, readFile(t, dir, entry), "from '@alfakit/react';", "createAlfakit(", "import '../../css/alfakit.css';", "**/*.tsx')",
+		// Imported lazily: a static import folds the application's Error page into the panel
+		// entry's chunk, and the application's own 404s no longer find it in the manifest.
+		"lazy(() => import('../pages/Error'))", "Error: ErrorPage,")
+	if strings.Contains(readFile(t, dir, entry), "import Error from") {
+		t.Error("the React entry imports the application's Error page statically")
+	}
+	if _, err := os.Stat(filepath.Join(dir, renderers["react"].typesShim())); err == nil {
+		t.Error("wrote a module declaration for react")
+	}
 	assertContains(t, "alfakit.css", readFile(t, dir, "resources/css/alfakit.css"), "@import '@alfakit/react/styles.css';", "@source '../../node_modules/@alfakit/react/dist';")
 	assertContains(t, "alfakit.html", readFile(t, dir, "resources/views/alfakit.html"), "{{viteReactRefresh}}", `{{vite "`+entry+`"}}`, `dir="{{or .Data.dir "ltr"}}"`, "{{csrfToken}}")
 	assertContains(t, "admin/admin.go", readFile(t, dir, "admin/admin.go"),
@@ -184,6 +193,8 @@ func TestInstallForVueAndSvelte(t *testing.T) {
 			assertContains(t, "vite.config.ts", vite, "'resources/js/app.tsx', '"+r.entry+"']", r.plugin.imports+";", "        react(),\n        "+r.plugin.call+",\n")
 			assertContains(t, r.entry, readFile(t, dir, r.entry),
 				"from '@alfakit/"+name+"';", "import '../../css/alfakit.css';", "import Error from '../pages/Error."+r.extension+"';", "**/*."+r.extension+"')")
+			// The entry's .vue/.svelte imports type-check (`npm run check`).
+			assertContains(t, r.typesShim(), readFile(t, dir, r.typesShim()), "declare module '*."+r.extension+"'", "export default component;")
 			assertContains(t, "alfakit.css", readFile(t, dir, "resources/css/alfakit.css"), "@import '@alfakit/"+name+"/styles.css';", "@source '../../node_modules/@alfakit/"+name+"/dist';")
 			view := readFile(t, dir, "resources/views/alfakit.html")
 			assertContains(t, "alfakit.html", view, `{{vite "`+r.entry+`"}}`, "{{.Body}}")
@@ -554,6 +565,26 @@ func TestDoctor(t *testing.T) {
 		AssertErrorOutputContains("The `admin` panel's routes are registered").
 		AssertErrorOutputContains("The `admin` panel has a resource, page or dashboard").
 		AssertErrorOutputContains("The `posts` table exists")
+
+	// A build whose manifest lost the application's Error page (an entry from before 0.2.4
+	// imported it statically) is a warning; the page in the manifest passes.
+	manifest := filepath.Join(dir, "public/build/manifest.json")
+	if err := os.MkdirAll(filepath.Dir(manifest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(contents string) {
+		if err := os.WriteFile(manifest, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"resources/js/alfakit/app.tsx": {"file": "assets/app.js", "src": "resources/js/alfakit/app.tsx", "isEntry": true}}`)
+	client.Command("alfakit:doctor").AssertFailed().
+		AssertErrorOutputContains("The application's Error page is in the Vite manifest: resources/js/alfakit/app.tsx must import it lazily")
+	write(`{"resources/js/alfakit/app.tsx": {"file": "assets/app.js", "src": "resources/js/alfakit/app.tsx", "isEntry": true},
+		"resources/js/pages/Error.tsx": {"file": "assets/Error.js", "src": "resources/js/pages/Error.tsx", "isDynamicEntry": true}}`)
+	client.Command("alfakit:doctor").AssertFailed().
+		AssertErrorOutputContains("The frontend is built").
+		AssertErrorOutputMissing("must import it lazily")
 }
 
 func TestDoctorChecksTheRenderer(t *testing.T) {
@@ -570,7 +601,8 @@ func TestDoctorChecksTheRenderer(t *testing.T) {
 				AssertErrorOutputContains("Vite uses " + r.plugin.pkg).
 				AssertErrorOutputContains("resources/views/alfakit.html loads the panel entry").
 				AssertErrorOutputContains(r.entry + " calls createAlfakit() from @alfakit/" + name).
-				AssertErrorOutputContains("@alfakit/" + name + " is installed: run `npm install`")
+				AssertErrorOutputContains("@alfakit/" + name + " is installed: run `npm install`").
+				AssertErrorOutputContains(r.typesShim() + " declares *." + r.extension + " modules")
 			if name == "svelte" {
 				result.AssertErrorOutputContains("svelte.config.js preprocesses TypeScript")
 			}
@@ -584,7 +616,11 @@ func TestDoctorChecksTheRenderer(t *testing.T) {
 			if err := os.Remove(filepath.Join(dir, r.entry)); err != nil {
 				t.Fatal(err)
 			}
+			if err := os.Remove(filepath.Join(dir, r.typesShim())); err != nil {
+				t.Fatal(err)
+			}
 			client.Command("alfakit:doctor").AssertFailed().
+				AssertErrorOutputContains(r.typesShim() + " declares *." + r.extension + " modules: TypeScript cannot follow").
 				AssertErrorOutputContains("Vite uses " + r.plugin.pkg + ": add `" + r.plugin.imports + ";`").
 				AssertErrorOutputContains(r.entry + " calls createAlfakit() from @alfakit/" + name + ": run `laravel alfakit:install`")
 		})

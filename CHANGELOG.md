@@ -8,6 +8,20 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- After `alfakit:install`, the application's own 404s (outside the panels) fell back to the
+  plain error page and logged `vite: resources/js/pages/Error.tsx isn't in the manifest`: the
+  React panel entry imported `../pages/Error` statically, so Vite folded the page into the
+  panel entry's chunk. The entry now loads it lazily (`lazy(() => import('../pages/Error'))`
+  inside a `Suspense`), which keeps it a page of its own in the manifest. Existing apps:
+  `laravel alfakit:install --force` (or make the same change), then `npm run build`.
+  `alfakit:doctor` warns when the built manifest lacks the page.
+- With `--renderer=vue` or `svelte`, the starter's `npm run check` / `npm run types:check`
+  failed with `Cannot find module '../pages/Error.vue'`. The installer now writes
+  `resources/js/alfakit/env.d.ts`, declaring `*.vue` (or `*.svelte`) modules, and
+  `alfakit:doctor` checks for it.
+
 ## [0.2.3] - 2026-12-10
 
 ### Security

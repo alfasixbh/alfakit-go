@@ -75,6 +75,11 @@ func (r renderer) pkg() string { return "@alfakit/" + r.name }
 // and 404 responses with when it exists.
 func (r renderer) errorPage() string { return "resources/js/pages/Error." + r.extension }
 
+// typesShim is the module declaration of the renderer's component files (`*.vue`,
+// `*.svelte`) beside the entry, which TypeScript needs to follow the entry's imports. React
+// has none: its components are TypeScript.
+func (r renderer) typesShim() string { return "resources/js/alfakit/env.d.ts" }
+
 // rendererOf is the renderer a flag names.
 func rendererOf(name string) (renderer, error) {
 	r, ok := renderers[strings.ToLower(strings.TrimSpace(name))]

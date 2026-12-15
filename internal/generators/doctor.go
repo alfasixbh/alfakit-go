@@ -130,7 +130,20 @@ func (a *app) checkFrontend(r *report) {
 	if !strings.Contains(manifest, renderer.entry) {
 		manifest, _ = a.read("public/build/.vite/manifest.json")
 	}
-	r.check(strings.Contains(manifest, `"`+renderer.entry+`"`) || a.exists("public/hot"), warning, "The frontend is built", "run `npm run build` (or `npm run dev` while you work)")
+	built := strings.Contains(manifest, `"`+renderer.entry+`"`)
+	r.check(built || a.exists("public/hot"), warning, "The frontend is built", "run `npm run build` (or `npm run dev` while you work)")
+	// The application's own pages are looked up in the manifest by their file (the starter's
+	// app.html); a panel entry that imports the Error page statically folds it into its own
+	// chunk, and the application's 404s fail.
+	const appError = "resources/js/pages/Error.tsx"
+	if built && a.exists(appError) {
+		r.check(strings.Contains(manifest, `"`+appError+`"`), warning, "The application's Error page is in the Vite manifest",
+			fmt.Sprintf("%s must import it lazily (`lazy(() => import('../pages/Error'))`, as `laravel alfakit:install --force` writes it), then run `npm run build`", renderer.entry))
+	}
+	if renderer.name != "react" {
+		r.check(a.exists(renderer.typesShim()), warning, fmt.Sprintf("%s declares *.%s modules", renderer.typesShim(), renderer.extension),
+			fmt.Sprintf("TypeScript cannot follow the entry's .%s imports without it (`npm run check` fails): run `laravel alfakit:install`", renderer.extension))
+	}
 }
 
 var tableSourcePattern = regexp.MustCompile(`NewTableSource\("([^"]+)"\)`)
