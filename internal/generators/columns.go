@@ -53,6 +53,9 @@ type column struct {
 	// literal is the column's literal default as Go code (`true`, `0`, `"draft"`), for the
 	// field's Default; "" for none.
 	literal string
+	// uniqueIn is the column's table when a unique index covers the column alone (PHP's
+	// ModelInspector: unique, not primary, one column), else "".
+	uniqueIn string
 }
 
 // tableInfo is a table's columns, read from the database.
@@ -107,12 +110,26 @@ func inspect(ctx context.Context, table string) (tableInfo, bool, error) {
 	if err != nil {
 		return tableInfo{}, false, err
 	}
+	indexes, err := schema.Indexes(ctx, table)
+	if err != nil {
+		return tableInfo{}, false, err
+	}
+	unique := map[string]bool{}
+	for _, index := range indexes {
+		if index.Unique && !index.Primary && len(index.Columns) == 1 {
+			unique[index.Columns[0]] = true
+		}
+	}
 	info := tableInfo{table: table}
 	for _, c := range columns {
 		if jsonColumns[c.Name] {
 			c.Type = "json"
 		}
-		info.columns = append(info.columns, describe(ctx, c, keys))
+		described := describe(ctx, c, keys)
+		if unique[c.Name] {
+			described.uniqueIn = table
+		}
+		info.columns = append(info.columns, described)
 	}
 	return info, true, nil
 }
@@ -399,6 +416,11 @@ func field(c column) string {
 	if c.literal != "" {
 		defaults = ".Default(" + c.literal + ")"
 	}
+	// A uniquely indexed integer, email or text column refuses a taken value, ignoring the
+	// record's own on edit (PHP: `->unique(ignoreRecord: true)` on the same kinds).
+	if c.uniqueIn != "" && (c.kind == kindInteger || c.kind == kindEmail || c.kind == kindString) {
+		required += fmt.Sprintf(".Unique(%q, %q)", c.uniqueIn, c.name)
+	}
 	switch c.kind {
 	case kindRelation:
 		return fmt.Sprintf("alfakit.NewSelect(%s).Relationship(%q, %q).Searchable().Preload()%s", name, c.relation.name, c.relation.title, required)
@@ -427,7 +449,10 @@ func field(c column) string {
 	case kindURL:
 		return fmt.Sprintf("alfakit.NewTextInput(%s).URL()%s%s%s", name, maxLength, required, defaults)
 	case kindImage:
-		return fmt.Sprintf("alfakit.NewFileUpload(%s).Image()%s", name, required)
+		// On the public disk, which ImageColumn and ImageEntry load from (`/storage/…`): PHP's
+		// generator writes no disk because PHP's default disk is `public`
+		// (`alfakit.default_filesystem_disk`); Laravel Go's default disk is private.
+		return fmt.Sprintf("alfakit.NewFileUpload(%s).Image().Disk(\"public\")%s", name, required)
 	case kindColor:
 		return fmt.Sprintf("alfakit.NewColorPicker(%s)%s%s", name, required, defaults)
 	}

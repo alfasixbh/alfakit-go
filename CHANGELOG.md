@@ -8,6 +8,18 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+### Added
+
+- `Unique(table, column...)` on every field: refuses a value the table's column already
+  holds ("The email has already been taken."), ignoring the form's own record on edit, as
+  PHP's `unique(ignoreRecord: true)`. The record is matched by the key of the resource's (or
+  relation manager's) `TableSource` when it reads the same table, else by `id`; create forms
+  ignore nothing. `column` defaults to the field's name. `rule.Unique` alone (through
+  `Rule(...)`) refused the record's own value when editing.
+- `make:alfakit-resource --generate` adds `.Unique(table, column)` to the fields of
+  integer, email and text columns with a single-column unique index, as PHP's generator
+  adds `unique(ignoreRecord: true)`.
+
 ### Fixed
 
 - After `alfakit:install`, the application's own 404s (outside the panels) fell back to the
@@ -28,6 +40,11 @@ release (v0.2, v0.3) may change the API.
   the record's values only. As PHP's `Schema::fill()`, a field with a `Default` whose
   attribute the record does not have now starts at its default (the record's own
   attributes, null ones included, still win). Edit pages fill the same way.
+- `make:alfakit-resource --generate` wrote `NewFileUpload("avatar").Image()` for image
+  columns, which stores on Laravel Go's default (private) disk while `NewImageColumn` and
+  `NewImageEntry` load `/storage/<file>`, so every image 404ed. The field is now generated
+  with `.Disk("public")` (PHP's generator writes no disk because PHP's default upload disk
+  is `public`).
 
 ## [0.2.3] - 2026-12-10
 

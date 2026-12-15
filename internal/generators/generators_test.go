@@ -100,7 +100,7 @@ func createBlogTables(ctx context.Context) error {
 		table.Integer("views").Default(0)
 		table.Decimal("price", 8, 2).Nullable()
 		table.Boolean("is_featured").Default(false)
-		table.String("contact_email").Nullable()
+		table.String("contact_email").Nullable().Unique()
 		table.String("website_url").Nullable()
 		table.String("cover_image").Nullable()
 		table.String("accent_color").Nullable()
@@ -396,9 +396,9 @@ func TestMakeResourceGeneratesFromTheTable(t *testing.T) {
 		`alfakit.NewTextInput("views").Integer().Required().Default(0),`,
 		`alfakit.NewTextInput("price").Numeric(),`,
 		`alfakit.NewToggle("is_featured"),`,
-		`alfakit.NewTextInput("contact_email").Email().MaxLength(255),`,
+		`alfakit.NewTextInput("contact_email").Email().MaxLength(255).Unique("posts", "contact_email"),`,
 		`alfakit.NewTextInput("website_url").URL().MaxLength(255),`,
-		`alfakit.NewFileUpload("cover_image").Image(),`,
+		`alfakit.NewFileUpload("cover_image").Image().Disk("public"),`,
 		`alfakit.NewColorPicker("accent_color"),`,
 		`alfakit.NewTextColumn("category.name").Label("Category").Searchable().Sortable(),`,
 		`alfakit.NewTextColumn("title").Searchable().Sortable(),`,

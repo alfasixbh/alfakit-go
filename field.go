@@ -59,6 +59,7 @@ type fieldBase[T any] struct {
 	notSaved         Condition
 	dehydratedForced bool
 	rules            []Rule
+	unique           *uniqueRule
 	slots            []fieldSlot
 	prefixActions    []*Action
 	suffixActions    []*Action
@@ -512,6 +513,9 @@ func (f *fieldBase[T]) baseDefault(fallback any) any {
 func (f *fieldBase[T]) baseRules(s *Scope, own ...Rule) FieldRules {
 	rules := FieldRules{Label: f.labelIn(s), Required: f.required.eval(s)}
 	rules.Add(own...)
+	if f.unique != nil {
+		rules.Add(f.unique.rule(f.name, s))
+	}
 	rules.Add(f.rules...)
 	return rules
 }
