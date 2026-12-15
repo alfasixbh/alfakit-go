@@ -140,7 +140,7 @@ func (a *app) checkFrontend(r *report) {
 		r.check(strings.Contains(manifest, `"`+appError+`"`), warning, "The application's Error page is in the Vite manifest",
 			fmt.Sprintf("%s must import it lazily (`lazy(() => import('../pages/Error'))`, as `laravel alfakit:install --force` writes it), then run `npm run build`", renderer.entry))
 	}
-	if renderer.name != "react" {
+	if renderer.typesShim() != "" {
 		r.check(a.exists(renderer.typesShim()), warning, fmt.Sprintf("%s declares *.%s modules", renderer.typesShim(), renderer.extension),
 			fmt.Sprintf("TypeScript cannot follow the entry's .%s imports without it (`npm run check` fails): run `laravel alfakit:install`", renderer.extension))
 	}

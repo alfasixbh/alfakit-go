@@ -29,10 +29,10 @@ release (v0.2, v0.3) may change the API.
   inside a `Suspense`), which keeps it a page of its own in the manifest. Existing apps:
   `laravel alfakit:install --force` (or make the same change), then `npm run build`.
   `alfakit:doctor` warns when the built manifest lacks the page.
-- With `--renderer=vue` or `svelte`, the starter's `npm run check` / `npm run types:check`
+- With `--renderer=vue`, the starter's `npm run check` / `npm run types:check`
   failed with `Cannot find module '../pages/Error.vue'`. The installer now writes
-  `resources/js/alfakit/env.d.ts`, declaring `*.vue` (or `*.svelte`) modules, and
-  `alfakit:doctor` checks for it.
+  `resources/js/alfakit/env.d.ts`, declaring `*.vue` modules, and
+  `alfakit:doctor` checks for it. (Svelte needs none: the `svelte` package declares `*.svelte`.)
 - `NewKeyValueEntry` and `NewRepeatableEntry` showed "—" for the JSON text a `KeyValue` or
   `Repeater` field saved, unless the source had `Cast(…, CastJSON)`. The entries now decode
   JSON text (an object or a list) as the fields do; other text is shown as before.

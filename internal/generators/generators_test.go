@@ -145,7 +145,7 @@ func TestInstallWiresAPanelAndIsIdempotent(t *testing.T) {
 	if strings.Contains(readFile(t, dir, entry), "import Error from") {
 		t.Error("the React entry imports the application's Error page statically")
 	}
-	if _, err := os.Stat(filepath.Join(dir, renderers["react"].typesShim())); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, renderers["vue"].typesShim())); err == nil {
 		t.Error("wrote a module declaration for react")
 	}
 	assertContains(t, "alfakit.css", readFile(t, dir, "resources/css/alfakit.css"), "@import '@alfakit/react/styles.css';", "@source '../../node_modules/@alfakit/react/dist';")
@@ -193,8 +193,12 @@ func TestInstallForVueAndSvelte(t *testing.T) {
 			assertContains(t, "vite.config.ts", vite, "'resources/js/app.tsx', '"+r.entry+"']", r.plugin.imports+";", "        react(),\n        "+r.plugin.call+",\n")
 			assertContains(t, r.entry, readFile(t, dir, r.entry),
 				"from '@alfakit/"+name+"';", "import '../../css/alfakit.css';", "import Error from '../pages/Error."+r.extension+"';", "**/*."+r.extension+"')")
-			// The entry's .vue/.svelte imports type-check (`npm run check`).
-			assertContains(t, r.typesShim(), readFile(t, dir, r.typesShim()), "declare module '*."+r.extension+"'", "export default component;")
+			// The entry's .vue imports type-check (`npm run check`); svelte declares *.svelte.
+			if name == "vue" {
+				assertContains(t, r.typesShim(), readFile(t, dir, r.typesShim()), "declare module '*.vue'", "export default component;")
+			} else if _, err := os.Stat(filepath.Join(dir, "resources/js/alfakit/env.d.ts")); err == nil {
+				t.Error("wrote a module declaration for svelte")
+			}
 			assertContains(t, "alfakit.css", readFile(t, dir, "resources/css/alfakit.css"), "@import '@alfakit/"+name+"/styles.css';", "@source '../../node_modules/@alfakit/"+name+"/dist';")
 			view := readFile(t, dir, "resources/views/alfakit.html")
 			assertContains(t, "alfakit.html", view, `{{vite "`+r.entry+`"}}`, "{{.Body}}")
@@ -601,8 +605,10 @@ func TestDoctorChecksTheRenderer(t *testing.T) {
 				AssertErrorOutputContains("Vite uses " + r.plugin.pkg).
 				AssertErrorOutputContains("resources/views/alfakit.html loads the panel entry").
 				AssertErrorOutputContains(r.entry + " calls createAlfakit() from @alfakit/" + name).
-				AssertErrorOutputContains("@alfakit/" + name + " is installed: run `npm install`").
-				AssertErrorOutputContains(r.typesShim() + " declares *." + r.extension + " modules")
+				AssertErrorOutputContains("@alfakit/" + name + " is installed: run `npm install`")
+			if name == "vue" {
+				result.AssertErrorOutputContains(r.typesShim() + " declares *.vue modules")
+			}
 			if name == "svelte" {
 				result.AssertErrorOutputContains("svelte.config.js preprocesses TypeScript")
 			}
@@ -616,11 +622,14 @@ func TestDoctorChecksTheRenderer(t *testing.T) {
 			if err := os.Remove(filepath.Join(dir, r.entry)); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Remove(filepath.Join(dir, r.typesShim())); err != nil {
-				t.Fatal(err)
+			if name == "vue" {
+				if err := os.Remove(filepath.Join(dir, r.typesShim())); err != nil {
+					t.Fatal(err)
+				}
+				client.Command("alfakit:doctor").AssertFailed().
+					AssertErrorOutputContains(r.typesShim() + " declares *.vue modules: TypeScript cannot follow")
 			}
 			client.Command("alfakit:doctor").AssertFailed().
-				AssertErrorOutputContains(r.typesShim() + " declares *." + r.extension + " modules: TypeScript cannot follow").
 				AssertErrorOutputContains("Vite uses " + r.plugin.pkg + ": add `" + r.plugin.imports + ";`").
 				AssertErrorOutputContains(r.entry + " calls createAlfakit() from @alfakit/" + name + ": run `laravel alfakit:install`")
 		})
