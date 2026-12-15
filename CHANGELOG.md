@@ -85,6 +85,11 @@ release (v0.2, v0.3) may change the API.
 - Running `make:alfakit-widget StatsOverview` again printed "The panel sets its own dashboard:
   add statsOverviewWidget() to its Widgets(…)" although the first run had added it. It now
   says the widget is already on the panel and changes nothing.
+- The edit page of a resource without its own `HeaderActions` had no Delete action (only
+  View, with a view page). It now offers View (with a view page) and Delete, as PHP's
+  generated edit page; deleting there goes back to the list.
+- `TextEntry.Markdown()`'s doc comment said Markdown was not rendered; it is (GitHub-flavoured,
+  sanitised).
 
 ## [0.2.3] - 2026-12-10
 

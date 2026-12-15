@@ -73,8 +73,8 @@ func canView(resource Resource, s *Scope) bool {
 }
 
 // headerActionsFor are a resource page's header actions: the resource's own
-// (HeaderActioned), else "New …" on the list, View on the edit page (when the resource has
-// a view page) and Edit on the view page.
+// (HeaderActioned), else "New …" on the list, View (when the resource has a view page) and
+// Delete on the edit page, as PHP's generated edit page, and Edit on the view page.
 func (p *Panel) headerActionsFor(resource Resource, page string, s *Scope) []ActionItem {
 	if _, ok := resource.(HeaderActioned); ok {
 		return headerActionsOf(resource, page, s)
@@ -82,9 +82,9 @@ func (p *Panel) headerActionsFor(resource Resource, page string, s *Scope) []Act
 	switch page {
 	case "edit":
 		if hasViewPage(resource) {
-			return []ActionItem{NewViewAction()}
+			return []ActionItem{NewViewAction(), NewDeleteAction()}
 		}
-		return nil
+		return []ActionItem{NewDeleteAction()}
 	case "view":
 		return []ActionItem{NewEditAction()}
 	}

@@ -375,3 +375,18 @@ func TestConstraintFailuresAreToasts(t *testing.T) {
 	client.Get("/admin/posts/1/edit").AssertFlash("alfakitNotifications.0.title", refused)
 	client.AssertDatabaseHas("posts", db.Values{"id": 1, "title": "Post 1"})
 }
+
+// TestTheEditPageOffersDelete: a resource without its own header actions gets Delete on its
+// edit page (View too when it has a view page), as PHP's generated edit page; deleting from
+// there goes back to the list.
+func TestTheEditPageOffersDelete(t *testing.T) {
+	client := articles(t)
+	res := client.Get("/admin/articles/1/edit").AssertOK().
+		AssertProp("page.headerActions.0.name", "delete").
+		AssertPropMissing("page.headerActions.1")
+	edit := res.Prop[string]("page.token")
+	visit(t, client.From("/admin/articles/1/edit").WithoutRedirects(), actionsEndpoint, map[string]any{"token": edit, "action": "delete"}).
+		AssertRedirect("/admin/articles")
+	// Articles soft-delete: the record is in the trash.
+	client.AssertDatabaseMissing("articles", db.Values{"id": 1, "deleted_at": nil})
+}

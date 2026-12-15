@@ -294,8 +294,8 @@ func (e *TextEntry) SuffixUsing(suffix func(item EntryItem) string) *TextEntry {
 	return e
 }
 
-// Markdown marks the state as Markdown. CommonMark rendering is not ported: the text is
-// sent escaped in a paragraph, as HTML.
+// Markdown renders the state as Markdown (GitHub-flavoured, `MarkdownToHTML`: raw HTML is
+// escaped and the result sanitised) and sends it as HTML.
 func (e *TextEntry) Markdown() *TextEntry { e.markdown = true; return e }
 
 // HTML marks the state as HTML, sanitised (see SanitizeHTML).
