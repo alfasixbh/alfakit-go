@@ -368,6 +368,28 @@ func (e *entryBase[T]) rawState(ctx *SchemaContext) any {
 	return state
 }
 
+// jsonState decodes JSON text (a column a KeyValue or Repeater field saved, read without
+// `CastJSON`) to a map or list, as the fields read it; other values are returned as they are.
+func jsonState(state any) any {
+	var text string
+	switch v := state.(type) {
+	case string:
+		text = v
+	case []byte:
+		text = string(v)
+	default:
+		return state
+	}
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return state
+	}
+	if decoded := decodeJSON([]byte(trimmed)); decoded != nil {
+		return decoded
+	}
+	return state
+}
+
 // item is the whole state as a callback item.
 func (e *entryBase[T]) item(state any, s *Scope) EntryItem {
 	return EntryItem{State: state, Record: s.Record, Scope: s}

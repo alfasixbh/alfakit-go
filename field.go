@@ -245,6 +245,9 @@ func (f *fieldBase[T]) Default(value any) T {
 	return f.self
 }
 
+// hasOwnDefault reports whether Default was called.
+func (f *fieldBase[T]) hasOwnDefault() bool { return f.hasDefault }
+
 // Live makes changes refresh the form on the server (after a 150 ms debounce for text).
 func (f *fieldBase[T]) Live() T { f.live = true; return f.self }
 

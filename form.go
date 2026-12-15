@@ -34,16 +34,34 @@ func (f *Form) DefaultState(s *Scope) map[string]any {
 }
 
 // StateOf is the state of a record's form: each field's value read from the record
-// (`FormatStateUsing` applied).
+// (`FormatStateUsing` applied). A field with a `Default` whose attribute the record does not
+// have (a row action's `quantity` on a product) starts at its default, as PHP's
+// `Schema::fill()` hydrates fields missing from the record's attributes with their default.
 func (f *Form) StateOf(record *Record, s *Scope) map[string]any {
 	state := map[string]any{}
 	for _, path := range stateContainers(f.Components, s) {
 		assign(state, path, cloneValue(record.Get(path)))
 	}
 	for _, field := range f.Fields(s) {
+		if missingWithDefault(field, record) {
+			setPath(state, field.StatePath(), field.DefaultState(s))
+			continue
+		}
 		setPath(state, field.StatePath(), hydrateField(field, record, s))
 	}
 	return state
+}
+
+// missingWithDefault reports whether a field has its own default and the record has no
+// attribute at the top of the field's state path.
+func missingWithDefault(field Field, record *Record) bool {
+	defaulted, ok := field.(interface{ hasOwnDefault() bool })
+	if !ok || !defaulted.hasOwnDefault() || record == nil {
+		return false
+	}
+	top, _, _ := strings.Cut(field.StatePath(), ".")
+	_, present := record.Attributes[top]
+	return !present
 }
 
 // ServerState is the server's own state for the scope: the record's, or the defaults.

@@ -411,6 +411,9 @@ cases you skip with the reason.
   `NOT NULL constraint failed`) is a danger toast with `actions.bulk.all_failed`, and a bulk
   dissociate reports each such record as a processing failure; PHP throws (a 500). There is
   no dedicated PHP string, so the toast reuses the bulk wording.
+- `KeyValueEntry` and `RepeatableEntry` decode JSON text (an object or a list) themselves, so a
+  column saved by `KeyValue`/`Repeater` shows without `Cast(…, CastJSON)`; PHP relies on the
+  model's `array` cast (`TestEntriesDecodeJSONText`).
 - Editable columns are disabled per cell when the table's owner denies `update` for the
   record, as PHP's `isDisabledForRecord()` (`TestEditableCellsAreDisabledWithoutUpdate`).
 - `alfakit:install` (no PHP counterpart for the error page: PHP's panels render errors with

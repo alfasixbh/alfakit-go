@@ -140,7 +140,7 @@ func itemScope(s *Scope, item any) *Scope {
 // ToSchema is the entry in the schema contract.
 func (e *RepeatableEntry) ToSchema(ctx *SchemaContext) Map {
 	s := ctx.Scope
-	state := e.rawState(ctx)
+	state := jsonState(e.rawState(ctx))
 	list, ok := state.([]any)
 	if !ok {
 		_, list, _ = objectEntries(state)

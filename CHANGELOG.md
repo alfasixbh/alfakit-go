@@ -21,6 +21,13 @@ release (v0.2, v0.3) may change the API.
   failed with `Cannot find module '../pages/Error.vue'`. The installer now writes
   `resources/js/alfakit/env.d.ts`, declaring `*.vue` (or `*.svelte`) modules, and
   `alfakit:doctor` checks for it.
+- `NewKeyValueEntry` and `NewRepeatableEntry` showed "—" for the JSON text a `KeyValue` or
+  `Repeater` field saved, unless the source had `Cast(…, CastJSON)`. The entries now decode
+  JSON text (an object or a list) as the fields do; other text is shown as before.
+- `Default(…)` on a field of a row action's modal form was ignored: the modal opened with
+  the record's values only. As PHP's `Schema::fill()`, a field with a `Default` whose
+  attribute the record does not have now starts at its default (the record's own
+  attributes, null ones included, still win). Edit pages fill the same way.
 
 ## [0.2.3] - 2026-12-10
 

@@ -408,7 +408,7 @@ func (e *KeyValueEntry) ValueLabel(label string) *KeyValueEntry { e.valueLabel =
 
 // ToSchema is the entry in the schema contract.
 func (e *KeyValueEntry) ToSchema(ctx *SchemaContext) Map {
-	state := e.rawState(ctx)
+	state := jsonState(e.rawState(ctx))
 	var formatted any = []any{}
 	if _, ok := state.([]any); ok || isObject(state) {
 		formatted = state
