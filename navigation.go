@@ -138,9 +138,11 @@ func (i *NavigationItem) ToSchema(path string) Map {
 		children = append(children, schema)
 	}
 	m := Map{"label": i.label}
-	putString(m, "icon", i.icon)
-	if i.activeIcon != i.icon {
-		putString(m, "activeIcon", i.activeIcon)
+	// Heroicon names and aliases become Lucide names, as PHP's Icons::resolve() does.
+	icon, activeIcon := ResolveIcon(i.icon), ResolveIcon(i.activeIcon)
+	putString(m, "icon", icon)
+	if activeIcon != icon {
+		putString(m, "activeIcon", activeIcon)
 	}
 	putString(m, "url", i.url)
 	putBool(m, "openInNewTab", i.newTab)
@@ -217,7 +219,7 @@ func (g *NavigationGroup) schema(items []*NavigationItem, collapsibleGroups bool
 	}
 	m := Map{}
 	putString(m, "label", g.label)
-	putString(m, "icon", g.icon)
+	putString(m, "icon", ResolveIcon(g.icon))
 	m["collapsible"] = g.collapsible && collapsibleGroups
 	putBool(m, "collapsed", g.collapsed && collapsibleGroups)
 	m["items"] = schemas
@@ -388,7 +390,7 @@ func (m *MenuItem) Hidden() *MenuItem { m.hidden = true; return m }
 // ToSchema is `MenuItemSchema`.
 func (m *MenuItem) ToSchema() Map {
 	out := Map{"label": m.label}
-	putString(out, "icon", m.icon)
+	putString(out, "icon", ResolveIcon(m.icon))
 	putString(out, "url", m.url)
 	putBool(out, "openInNewTab", m.newTab)
 	putString(out, "color", m.color)

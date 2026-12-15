@@ -114,3 +114,26 @@ func TestUniqueIgnoresTheRecordOnEdit(t *testing.T) {
 	}
 	assertJSON(t, "rule names", names, []string{"string", "unique:users,email"})
 }
+
+// TestNavigationIconsResolveHeroicons: a Heroicon name from NavigationIcon() (resources and
+// pages), a navigation group, a menu item or a panel item reaches the sidebar as its Lucide
+// name, as PHP's Icons::resolve() does for navigation.
+func TestNavigationIconsResolveHeroicons(t *testing.T) {
+	posts := fxPosts(1)
+	posts.icon = "heroicon-o-document-text"
+	p := fxPanel().Resource(posts).Page(fxPage{slug: "reports", title: "Reports", icon: "heroicon-o-sparkles"}).
+		NavigationGroups(NewNavigationGroup("Content").Icon("heroicon-o-user-group")).
+		NavigationItems(NewNavigationItem("Docs").URL("https://example.com").Icon("heroicon-o-book-open").ActiveIcon("heroicon-s-book-open")).
+		UserMenuItems(NewMenuItem("Billing").URL("/billing").Icon("heroicon-o-credit-card"))
+	user := ada()
+	shared := p.Shared(Visit{User: &user, Path: "/admin"})
+	encoded, _ := json.Marshal(shared)
+	for _, want := range []string{`"icon":"file-text"`, `"icon":"sparkles"`, `"icon":"users"`, `"icon":"book-open"`, `"icon":"credit-card"`} {
+		if !strings.Contains(string(encoded), want) {
+			t.Errorf("want %s in the navigation", want)
+		}
+	}
+	if strings.Contains(string(encoded), "heroicon-") {
+		t.Errorf("unresolved Heroicon names in %s", encoded)
+	}
+}

@@ -45,6 +45,11 @@ release (v0.2, v0.3) may change the API.
   `NewImageEntry` load `/storage/<file>`, so every image 404ed. The field is now generated
   with `.Disk("public")` (PHP's generator writes no disk because PHP's default upload disk
   is `public`).
+- A Heroicon name from a resource's or page's `NavigationIcon()` (`heroicon-o-sparkles`)
+  reached the sidebar unmapped, so the item had no icon. Navigation items (and their active
+  icons), navigation groups and user menu items now resolve icons as every other icon does
+  (Heroicon names and aliases to Lucide), as PHP's `Icons::resolve()`. Custom pages still get
+  no default icon: PHP gives neither pages nor resources one (Go's resources keep `file-text`).
 
 ## [0.2.3] - 2026-12-10
 
