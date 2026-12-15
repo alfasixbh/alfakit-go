@@ -29,6 +29,7 @@ import (
 	"regexp"
 	"strings"
 	"text/template"
+	"unicode"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -39,7 +40,20 @@ import (
 //go:embed stubs/*.stub
 var stubFiles embed.FS
 
-var stubTemplates = template.Must(template.New("").Delims("[[", "]]").ParseFS(stubFiles, "stubs/*.stub"))
+var stubTemplates = template.Must(template.New("").Delims("[[", "]]").Funcs(template.FuncMap{"a": withArticle}).ParseFS(stubFiles, "stubs/*.stub"))
+
+// withArticle is a label after "a" or "an": "an invoice", "a post", "an hour"-style
+// exceptions aside (the first letter decides).
+func withArticle(label string) string {
+	if label == "" {
+		return label
+	}
+	switch unicode.ToLower([]rune(label)[0]) {
+	case 'a', 'e', 'i', 'o', 'u':
+		return "an " + label
+	}
+	return "a " + label
+}
 
 // Package registers AlfaKit's commands in a Laravel Go application.
 type Package struct{}

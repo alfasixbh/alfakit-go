@@ -20,7 +20,7 @@ func ([[.Type]]) RecordTitleAttribute() string { return [[printf "%q" .Title]] }
 [[- end]]
 [[- if .Parent]]
 
-// Parent nests the records under a [[.ParentLabel]]: /[[.Path]]/[[.ParentSlug]]/{record}/[[.Slug]].
+// Parent nests the records under [[a .ParentLabel]]: /[[.Path]]/[[.ParentSlug]]/{record}/[[.Slug]].
 func ([[.Type]]) Parent() alfakit.ParentResource {
 	return alfakit.ParentResource{Resource: [[printf "%q" .ParentSlug]], Relationship: [[printf "%q" .Table]]}
 }

@@ -210,3 +210,11 @@ func TestPHPNameRules(t *testing.T) {
 		t.Error("json columns are not JSON")
 	}
 }
+
+func TestWithArticle(t *testing.T) {
+	for label, want := range map[string]string{"invoice": "an invoice", "post": "a post", "order item": "an order item", "Upload": "an Upload", "": ""} {
+		if got := withArticle(label); got != want {
+			t.Errorf("withArticle(%q) = %q, want %q", label, got, want)
+		}
+	}
+}

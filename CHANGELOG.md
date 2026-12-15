@@ -75,6 +75,11 @@ release (v0.2, v0.3) may change the API.
   empty key-value. The field's state and the browser still carry PHP's `[]` (PHP's `array`
   cast stores `[]`). In an action's `call.Data` an empty key-value is a value that encodes as
   `[]` and is not a `map[string]any`; a non-empty one is a `map[string]any` as before.
+- Generators wrote "a invoice" ("Open a invoice's payments at …", "nests the records under
+  a invoice", "manages a order's …"): the article now follows the label.
+- Running `make:alfakit-widget StatsOverview` again printed "The panel sets its own dashboard:
+  add statsOverviewWidget() to its Widgets(…)" although the first run had added it. It now
+  says the widget is already on the panel and changes nothing.
 
 ## [0.2.3] - 2026-12-10
 

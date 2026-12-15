@@ -126,7 +126,7 @@ func (m *MakeResource) run(ctx context.Context, c *console.Console) error {
 		if err := a.addToSource(dirOf(file), parentType, call, fmt.Sprintf("HasMany(%q", table)); err != nil {
 			return err
 		}
-		c.Linef("  Open a %s's %s at /%s/%s/{record}/%s (after `npm run build` and `laravel serve`).", parent.label, n.plural, panel.path(), data.ParentSlug, data.Slug)
+		c.Linef("  Open %s's %s at /%s/%s/{record}/%s (after `npm run build` and `laravel serve`).", withArticle(parent.label), n.plural, panel.path(), data.ParentSlug, data.Slug)
 		return nil
 	}
 	c.Linef("  Open /%s/%s (after `npm run build` and `laravel serve`).", panel.path(), data.Slug)
@@ -358,7 +358,13 @@ func (m *MakeWidget) run(ctx context.Context, c *console.Console) error {
 	if _, err := a.write(file, render("widget.go.stub", data), m.force); err != nil {
 		return err
 	}
-	if strings.Contains(squash(panel.file.text(panel.value)), ".Dashboard(") {
+	chain := squash(panel.file.text(panel.value))
+	if strings.Contains(chain, squash(fn+"()")) {
+		// An earlier run (or the developer) put it on the panel already: nothing to do.
+		c.Linef("  %s() is already on the panel.", fn)
+		return nil
+	}
+	if strings.Contains(chain, ".Dashboard(") {
 		c.Linef("  The panel sets its own dashboard: add %s() to its Widgets(…), or return it from a resource's HeaderWidgets.", fn)
 		return nil
 	}
@@ -480,7 +486,7 @@ func (m *MakeRelationManager) run(ctx context.Context, c *console.Console) error
 	if err := a.addToSource(dir, ownerType, call, fmt.Sprintf("HasMany(%q", relationship)); err != nil {
 		return err
 	}
-	c.Linef("  It shows under a %s's edit page (after `npm run build` and `laravel serve`).", owner.label)
+	c.Linef("  It shows under %s's edit page (after `npm run build` and `laravel serve`).", withArticle(owner.label))
 	return nil
 }
 

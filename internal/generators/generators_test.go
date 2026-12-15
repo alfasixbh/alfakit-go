@@ -506,6 +506,14 @@ func TestMakePageAndWidget(t *testing.T) {
 	assertContains(t, "widget", readFile(t, dir, "admin/stats_overview_widget.go"), "func statsOverviewWidget() *alfakit.StatsOverviewWidget {", `NewStatsOverviewWidget("stats-overview")`)
 	assertContains(t, "admin/admin.go", readFile(t, dir, "admin/admin.go"), "Page(MonthlyReportsPage{})", "Dashboard(alfakit.NewDashboard().Widgets(statsOverviewWidget()))")
 
+	// Again: the widget is on the dashboard already, so nothing changes and nothing is asked.
+	before := snapshot(t, dir)
+	client.Command("make:alfakit-widget StatsOverviewWidget").AssertSuccessful().
+		AssertOutputMissing("add statsOverviewWidget() to its Widgets").AssertOutputContains("statsOverviewWidget() is already on the panel")
+	if after := snapshot(t, dir); after != before {
+		t.Error("a second make:alfakit-widget changed files")
+	}
+
 	// A second widget: the panel has a dashboard now, so the command says where to add it.
 	client.Command("make:alfakit-widget Sales").AssertSuccessful().AssertOutputContains("add salesWidget() to its Widgets")
 }
