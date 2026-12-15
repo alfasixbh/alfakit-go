@@ -71,6 +71,8 @@ await check('read-only panel: row opens the view page', async () => {
 await check('wizard: step validated on the server', async () => {
   await page.goto(`${base}/admin/drafts/create`)
   await visible(page.getByText('Title and text'))
+  // HasWizardForm: Create waits for the last step.
+  if (await page.getByRole('button', { name: 'Create', exact: true }).count()) throw new Error('Create shows on the first step')
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await visible(page.getByText('The title field is required.'))
 })

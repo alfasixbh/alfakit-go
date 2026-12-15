@@ -86,6 +86,27 @@ type HeaderActioned interface {
 	HeaderActions(page string, s *Scope) []ActionItem
 }
 
+// WizardFormed marks a resource whose create (or edit) form is a wizard, as PHP's `HasWizard`
+// on a CreateRecord page: the form block carries `wizard: true`, and the renderers show the
+// page's form buttons (Create, Create & create another, Cancel; Save on edit) on the
+// wizard's last step only. Return true for the operations whose form is a
+// [Wizard] (`s.Operation` is OperationCreate or OperationEdit):
+//
+//	func (Orders) HasWizardForm(s *alfakit.Scope) bool { return s.Operation == alfakit.OperationCreate }
+//
+// Without it a Wizard inside the form keeps the page's buttons on every step, as in PHP.
+type WizardFormed interface {
+	HasWizardForm(s *Scope) bool
+}
+
+// wizardForm marks a page's form block as a wizard when the resource says so.
+func wizardForm(resource Resource, block Map, s *Scope) Map {
+	if formed, ok := resource.(WizardFormed); ok && formed.HasWizardForm(s) {
+		block["wizard"] = true
+	}
+	return block
+}
+
 // headerActionsOf are a page's header actions.
 func headerActionsOf(resource Resource, page string, s *Scope) []ActionItem {
 	if actioned, ok := resource.(HeaderActioned); ok {

@@ -221,6 +221,7 @@ func (p *Panel) nestedCreate(r *web.Request) *web.Response {
 	}
 	form := n.resource.Form(scope)
 	block := form.Block(scope, form.DefaultState(scope), formActions(scope, "create", scope.T("forms.actions.create"), n.base))
+	block = wizardForm(n.resource, block, scope)
 	token, err := n.token(p, r, "create", nil)
 	if err != nil {
 		return web.Fail(err)
@@ -254,6 +255,7 @@ func (p *Panel) nestedEdit(r *web.Request) *web.Response {
 	}
 	form := n.resource.Form(scope)
 	block := form.Block(scope, form.StateOf(record, scope), formActions(scope, "save", scope.T("forms.actions.save"), n.base))
+	block = wizardForm(n.resource, block, scope)
 	token, err := n.token(p, r, "edit", record.Key)
 	if err != nil {
 		return web.Fail(err)

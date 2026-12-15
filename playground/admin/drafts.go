@@ -33,6 +33,9 @@ func draftPublishing() []alfakit.Component {
 	}
 }
 
+// HasWizardForm: the create form is a wizard, so Create and Cancel wait for its last step.
+func (Drafts) HasWizardForm(s *alfakit.Scope) bool { return s.Operation == alfakit.OperationCreate }
+
 func (Drafts) Form(s *alfakit.Scope) *alfakit.Form {
 	if s.Operation == alfakit.OperationCreate {
 		return alfakit.NewForm(

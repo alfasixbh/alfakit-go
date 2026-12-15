@@ -289,3 +289,22 @@ func TestReplicateWithoutANotNullColumnIsAToast(t *testing.T) {
 		t.Errorf("posts %d → %d", before, after)
 	}
 }
+
+type wizardResource struct{ reorderResource }
+
+func (wizardResource) HasWizardForm(s *Scope) bool { return s.Operation == OperationCreate }
+
+// TestWizardForm: a WizardFormed resource's form block carries `wizard: true` for the
+// operations it names (PHP's HasWizard create page); others carry no key.
+func TestWizardForm(t *testing.T) {
+	create := NewScope("admin", ada()).WithOperation(OperationCreate)
+	if block := wizardForm(wizardResource{}, Map{}, create); block["wizard"] != true {
+		t.Errorf("create: %v", block)
+	}
+	if block := wizardForm(wizardResource{}, Map{}, create.WithOperation(OperationEdit)); block["wizard"] != nil {
+		t.Errorf("edit: %v", block)
+	}
+	if block := wizardForm(reorderResource{}, Map{}, create); block["wizard"] != nil {
+		t.Errorf("no WizardFormed: %v", block)
+	}
+}

@@ -56,7 +56,9 @@ func TestTheWizardAndTabs(t *testing.T) {
 		AssertProp("page.content.0.components.0.type", "Wizard").
 		AssertProp("page.content.0.components.0.schema.0.type", "Step").
 		AssertProp("page.content.0.components.0.schema.0.key", "wizard-0.step-0").
-		AssertProp("page.content.0.components.0.schema.0.icon", "square-pen")
+		AssertProp("page.content.0.components.0.schema.0.icon", "square-pen").
+		// HasWizardForm: the page's buttons wait for the last step.
+		AssertProp("page.content.0.wizard", true)
 	create := page.Prop[string]("page.token")
 	json := client.WithHeader("Accept", "application/json")
 
@@ -82,7 +84,8 @@ func TestTheWizardAndTabs(t *testing.T) {
 		AssertProp("page.content.0.components.0.type", "Callout").
 		AssertProp("page.content.0.components.1.type", "Tabs").
 		AssertProp("page.content.0.components.1.schema.1.badge", "2").
-		AssertProp("page.content.0.state.title", "Wizard")
+		AssertProp("page.content.0.state.title", "Wizard").
+		AssertPropMissing("page.content.0.wizard")
 	save := edit.Prop[string]("page.token")
 	visit(t, client.WithoutRedirects(), "/admin/_alfakit/actions", map[string]any{
 		"token": save, "action": "save", "data": map[string]any{"title": "Tabbed", "status": "review", "is_featured": true},

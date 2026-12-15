@@ -13,10 +13,11 @@ idiomatic Go.
 
 - The repository root is the module, one package `alfakit` (files by area):
   - core: `scope.go` (per-request context), `record.go`, `component.go` (`Component`, `Field`,
-    generated keys), `field.go` (the shared field base), `validation.go` (Laravel Go's rules over
+    generated keys), `field.go` (the shared field base), `unique.go` (`Unique`), `validation.go` (Laravel Go's rules over
     a runtime struct), `labels.go`, `json.go` (omit-default helpers, column normalisation).
   - forms: `form.go`, `form_state.go` (`StateUpdate` for AfterStateUpdated), `text_input.go`,
-    `textarea.go`, `select.go`, `options.go`, `toggle.go`, `choices.go`, `pickers.go`,
+    `textarea.go`, `select.go`, `options.go`, `option_lists.go` (the full currency/language/time-zone lists, `lang/options/lists.json`
+    from `lang/options/generate.php`), `toggle.go`, `choices.go`, `pickers.go`,
     `scalar_fields.go`, `slider.go`, `collections.go`, `icon_picker.go`, `repeater.go`
     (Repeater, Builder, `TableColumn`, which RepeatableEntry shares), `hidden.go`,
     `file_upload.go`, `editors.go` (RichEditor, MarkdownEditor; `markdown.go` is goldmark),
@@ -415,9 +416,27 @@ cases you skip with the reason.
   column saved by `KeyValue`/`Repeater` shows without `Cast(…, CastJSON)`; PHP relies on the
   model's `array` cast (`TestEntriesDecodeJSONText`).
 - A save refused for a database constraint (NOT NULL, unique, foreign key, check) in an
-  action's handler or on a create/edit page is a danger toast with `actions.bulk.all_failed`
-  and the action halted (`isConstraintViolation`, `TestConstraintFailuresAreToasts`); PHP
+  action's handler or on a create/edit page is a danger toast with `actions.bulk.all_failed`;
+  a form halts (modal open, input kept), a confirmation closes (`isConstraintViolation`,
+  `TestConstraintFailuresAreToasts`, `TestReplicateWithoutANotNullColumnIsAToast`); PHP
   throws (a 500).
+- `Default(…)` fills a field whose attribute the record lacks, on row-action modals and edit
+  pages, as PHP's `Schema::fill()` (`missingWithDefault`, `TestRowActionFormDefaults`).
+- `Currencies()`, `Languages()` and `Timezones()` without codes list everything, as PHP: the
+  names come from `lang/options/lists.json` (PHP intl, English); time zones from the system's
+  zone database, ordered by offset (`TestSelectListsEverythingWithoutCodes`).
+- A table is sent as reorderable only when the resource's `Can` allows `Update`
+  (`reorderDenied`, `TestReorderNeedsUpdate`); PHP's `reorderable()` is not gated on
+  `canUpdate`, but its reorder endpoint is, so Go hides a button that could only 403.
+- `Unique(table, column...)` is PHP's `unique(ignoreRecord: true)`: the record is ignored by
+  the resource's `TableSource` key when it reads the same table, else `id`
+  (`TestUniqueIgnoresTheRecordOnEdit`). `make:alfakit-resource --generate` adds it for
+  single-column unique indexes (integer, email, text columns).
+- `WizardFormed` (`HasWizardForm(s)`) is PHP's `HasWizard` page concern: the form block sends
+  `wizard: true`, so the page's buttons wait for the last step. The steps stay in `Form()`
+  (a `NewWizard`), unlike PHP's `getSteps()` (`TestWizardForm`, `TestTheWizardAndTabs`).
+- The default edit page offers View (with a view page) and Delete, as PHP's generated
+  `EditRecord` stub (`TestTheEditPageOffersDelete`).
 - An empty `KeyValue` is stored as `{}` by `TableSource` (PHP's array cast stores `[]`); its
   dehydrated state still encodes as `[]` for the fixtures (`EmptyKeyValue`,
   `TestEmptyKeyValueIsStoredAsAnObject`).
@@ -426,7 +445,9 @@ cases you skip with the reason.
 - `alfakit:install` (no PHP counterpart for the error page: PHP's panels render errors with
   Laravel's handler): a Vue or Svelte install writes `resources/js/pages/Error.vue` (or
   `.svelte`) when the application has none, beside the starter's `Error.tsx`, so
-  `ErrorPage("Error")` always names a registered page. As PHP's installer, it does not delete
+  `ErrorPage("Error")` always names a registered page. React imports the starter's page
+  lazily (it must stay its own entry in the Vite manifest); a Vue install also writes
+  `resources/js/alfakit/env.d.ts` (`*.vue` modules) for the starter's type check. As PHP's installer, it does not delete
   another renderer's entry; it warns about it once.
 - An action form's fields that the browser did not send take the action's own record's values
   (none for a create action), not the page record a relation manager's scope carries.

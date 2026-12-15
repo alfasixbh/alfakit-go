@@ -16,6 +16,10 @@ release (v0.2, v0.3) may change the API.
   relation manager's) `TableSource` when it reads the same table, else by `id`; create forms
   ignore nothing. `column` defaults to the field's name. `rule.Unique` alone (through
   `Rule(...)`) refused the record's own value when editing.
+- `WizardFormed` (`HasWizardForm(s *Scope) bool` on a resource), PHP's `HasWizard`: the
+  create (or edit) page's form is sent with `wizard: true`, so its Create/Cancel (or Save)
+  buttons show on the wizard's last step only. Without it a `NewWizard` in a form keeps the
+  page's buttons on every step, as a plain `Wizard` in PHP.
 - `make:alfakit-resource --generate` adds `.Unique(table, column)` to the fields of
   integer, email and text columns with a single-column unique index, as PHP's generator
   adds `unique(ignoreRecord: true)`.

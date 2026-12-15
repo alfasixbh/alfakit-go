@@ -184,6 +184,7 @@ func (p *Panel) create(r *web.Request) *web.Response {
 	form := resource.Form(scope)
 	listURL := p.URL(resource.Slug())
 	block := form.Block(scope, state, formActions(scope, "create", scope.T("forms.actions.create"), listURL))
+	block = wizardForm(resource, block, scope)
 	token, err := PageContext{Panel: p.id, Resource: resource.Slug(), Page: "create", User: req.user.KeyString()}.Seal(r)
 	if err != nil {
 		return web.Fail(err)
@@ -223,6 +224,7 @@ func (p *Panel) edit(r *web.Request) *web.Response {
 	form := resource.Form(scope)
 	listURL := p.URL(resource.Slug())
 	block := form.Block(scope, form.StateOf(record, scope), formActions(scope, "save", scope.T("forms.actions.save"), listURL))
+	block = wizardForm(resource, block, scope)
 	token, err := PageContext{Panel: p.id, Resource: resource.Slug(), Page: "edit", Record: record.Key, User: req.user.KeyString()}.Seal(r)
 	if err != nil {
 		return web.Fail(err)
