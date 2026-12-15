@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"go.laravel.com/db"
 )
 
 // TestEntriesDecodeJSONText: a KeyValue or Repeater field saves JSON text, which a source
@@ -228,5 +230,32 @@ func TestReorderNeedsUpdate(t *testing.T) {
 		if got := schema["reordering"] == true; got != update {
 			t.Errorf("update %v: reordering %v", update, got)
 		}
+	}
+}
+
+// TestEmptyKeyValueIsStoredAsAnObject: an empty KeyValue saves `{}` into its JSON column
+// (with or without CastJSON) and reads back empty; its state stays PHP's `[]`.
+func TestEmptyKeyValueIsStoredAsAnObject(t *testing.T) {
+	ctx := fixtureDB(t)
+	form := NewForm(NewKeyValue("meta"))
+	scope := NewScope("admin", PanelUser{}).WithContext(ctx).WithOperation(OperationEdit)
+	values, errs, err := form.Validate(ctx, map[string]any{"meta": map[string]any{}}, scope)
+	if err != nil || len(errs) > 0 {
+		t.Fatal(errs, err)
+	}
+	assertJSON(t, "dehydrated", values, map[string]any{"meta": []any{}})
+	for _, source := range []*TableSource{fixturePostsSource(), fixturePostsSource().Cast("meta", CastJSON)} {
+		if err := source.Update(ctx, int64(1), values); err != nil {
+			t.Fatal(err)
+		}
+		stored, err := db.Table("posts").WhereEq("id", 1).Value[string](ctx, "meta")
+		if err != nil || stored != "{}" {
+			t.Errorf("stored %q, %v", stored, err)
+		}
+		record, err := source.Find(ctx, int64(1), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertJSON(t, "read back", form.StateOf(record, scope)["meta"], []any{})
 	}
 }

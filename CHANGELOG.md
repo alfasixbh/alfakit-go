@@ -70,6 +70,11 @@ release (v0.2, v0.3) may change the API.
   `Update`, and Done answered 403. The table is now sent as reorderable (and enters
   reordering mode) only for users who may update; records keep the reorder column's order.
   Editable cells stay disabled as before.
+- An empty `KeyValue` was stored as `[]` in its JSON column (with or without `CastJSON`).
+  A `TableSource` now stores `{}`, so the column always holds an object; it reads back as an
+  empty key-value. The field's state and the browser still carry PHP's `[]` (PHP's `array`
+  cast stores `[]`). In an action's `call.Data` an empty key-value is a value that encodes as
+  `[]` and is not a `map[string]any`; a non-empty one is a `map[string]any` as before.
 
 ## [0.2.3] - 2026-12-10
 

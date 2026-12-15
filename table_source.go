@@ -437,6 +437,8 @@ func (t *TableSource) Create(ctx context.Context, attributes map[string]any) (an
 // translations) as JSON text, as Laravel's `array` casts store them.
 func columnValue(value any) any {
 	switch value.(type) {
+	case emptyKeyValue:
+		return "{}"
 	case []any, []string, map[string]any, map[string]string, []map[string]any:
 		encoded, err := json.Marshal(value)
 		if err != nil {
@@ -465,6 +467,9 @@ func (t *TableSource) Update(ctx context.Context, key any, attributes map[string
 
 // store is a value as a cast column keeps it (JSON as text).
 func (t *TableSource) store(column string, value any) any {
+	if _, empty := value.(emptyKeyValue); empty {
+		return "{}"
+	}
 	if t.casts[column] == CastJSON && value != nil {
 		if _, isText := value.(string); !isText {
 			if raw, err := json.Marshal(value); err == nil {
