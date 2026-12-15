@@ -1,6 +1,7 @@
 package alfakit
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -295,23 +296,43 @@ func contains(values []string, value string) bool {
 }
 
 // Timezones offers time zones by IANA name, labelled with their current UTC offset
-// (`Asia/Bahrain (UTC+03:00)`).
+// (`Asia/Bahrain (UTC+03:00)`). Without zones it offers every IANA zone PHP's
+// `DateTimeZone::listIdentifiers()` lists (as PHP's `timezones()`), ordered by offset, then
+// name; zones the system's time zone database lacks are left out.
 func (o *choiceOptions[T]) Timezones(zones ...string) T {
+	all := len(zones) == 0
 	return o.OptionsUsing(func(s *Scope) []Option {
 		now := s.Now()
-		options := []Option{}
-		for _, zone := range zones {
+		list := zones
+		if all {
+			list = optionLists().Timezones
+		}
+		type zoneOffset struct {
+			name   string
+			offset int
+		}
+		found := make([]zoneOffset, 0, len(list))
+		for _, zone := range list {
 			location, err := time.LoadLocation(zone)
 			if err != nil {
 				continue
 			}
 			_, offset := now.In(location).Zone()
-			sign := "+"
+			found = append(found, zoneOffset{zone, offset})
+		}
+		if all {
+			slices.SortStableFunc(found, func(a, b zoneOffset) int {
+				return cmp.Or(cmp.Compare(a.offset, b.offset), strings.Compare(a.name, b.name))
+			})
+		}
+		options := make([]Option, 0, len(found))
+		for _, zone := range found {
+			offset, sign := zone.offset, "+"
 			if offset < 0 {
 				sign, offset = "-", -offset
 			}
-			label := fmt.Sprintf("%s (UTC%s%02d:%02d)", strings.ReplaceAll(zone, "_", " "), sign, offset/3600, offset%3600/60)
-			options = append(options, Option{Value: zone, Label: label})
+			label := fmt.Sprintf("%s (UTC%s%02d:%02d)", strings.ReplaceAll(zone.name, "_", " "), sign, offset/3600, offset%3600/60)
+			options = append(options, Option{Value: zone.name, Label: label})
 		}
 		return options
 	})

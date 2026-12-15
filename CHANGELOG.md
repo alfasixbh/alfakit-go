@@ -50,6 +50,13 @@ release (v0.2, v0.3) may change the API.
   icons), navigation groups and user menu items now resolve icons as every other icon does
   (Heroicon names and aliases to Lucide), as PHP's `Icons::resolve()`. Custom pages still get
   no default icon: PHP gives neither pages nor resources one (Go's resources keep `file-text`).
+- `Select.Currencies()`, `Languages()` and `Timezones()` (also on Radio, CheckboxList,
+  ToggleButtons) with no arguments sent `"options":[]`. Without codes they now offer the full
+  lists, as PHP's `currencies()`, `languages()` and `timezones()`: the 154 tender currencies
+  and 239 languages ICU names (ordered by name; names in English, from
+  `lang/options/lists.json`, written by `php lang/options/generate.php`) and every IANA time
+  zone (ordered by UTC offset, then name). With codes they behave as before; codes the old
+  19-language and 16-currency tables did not know are now named too.
 
 ## [0.2.3] - 2026-12-10
 

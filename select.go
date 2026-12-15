@@ -2,6 +2,8 @@ package alfakit
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -152,12 +154,19 @@ func (f *Select) OptionLabelUsing(label func(value any, s *Scope) string) *Selec
 	return f
 }
 
-// Languages offers languages by code, named in English and in their own language.
+// Languages offers languages by code, named in English and in their own language
+// ("Arabic · العربية"). Without codes it offers every language ICU names (as PHP's
+// `languages()`), ordered by name.
 func (f *Select) Languages(codes ...string) *Select {
+	names := optionLists().Languages
+	all := len(codes) == 0
+	if all {
+		codes = slices.Collect(maps.Keys(names))
+	}
 	options := make([]Option, 0, len(codes))
 	for _, code := range codes {
 		label := code
-		if known, ok := languageNames[code]; ok {
+		if known, ok := names[code]; ok {
 			label = known[0]
 			if known[1] != known[0] {
 				label += " · " + known[1]
@@ -165,18 +174,30 @@ func (f *Select) Languages(codes ...string) *Select {
 		}
 		options = append(options, Option{Value: code, Label: label})
 	}
+	if all {
+		sortOptionsByLabel(options)
+	}
 	return f.Options(options...)
 }
 
-// Currencies offers currencies by ISO code.
+// Currencies offers currencies by ISO code ("Bahraini Dinar (BHD)"). Without codes it offers
+// every tender currency in use (as PHP's `currencies()`), ordered by name.
 func (f *Select) Currencies(codes ...string) *Select {
+	names := optionLists().Currencies
+	all := len(codes) == 0
+	if all {
+		codes = slices.Collect(maps.Keys(names))
+	}
 	options := make([]Option, 0, len(codes))
 	for _, code := range codes {
 		name := code
-		if known, ok := currencyNames[code]; ok {
+		if known, ok := names[code]; ok {
 			name = known
 		}
 		options = append(options, Option{Value: code, Label: name + " (" + code + ")"})
+	}
+	if all {
+		sortOptionsByLabel(options)
 	}
 	return f.Options(options...)
 }
@@ -398,24 +419,4 @@ func (f *Select) knownCheck(s *Scope) validation.Rule {
 		}
 		return nil
 	})
-}
-
-// languageNames are languages' English and own names, by code.
-var languageNames = map[string][2]string{
-	"ar": {"Arabic", "العربية"}, "de": {"German", "Deutsch"}, "en": {"English", "English"},
-	"es": {"Spanish", "Español"}, "fa": {"Persian", "فارسی"}, "fr": {"French", "Français"},
-	"he": {"Hebrew", "עברית"}, "hi": {"Hindi", "हिन्दी"}, "it": {"Italian", "Italiano"},
-	"ja": {"Japanese", "日本語"}, "ko": {"Korean", "한국어"}, "nl": {"Dutch", "Nederlands"},
-	"pl": {"Polish", "Polski"}, "pt": {"Portuguese", "Português"}, "ru": {"Russian", "Русский"},
-	"tr": {"Turkish", "Türkçe"}, "uk": {"Ukrainian", "Українська"}, "ur": {"Urdu", "اردو"},
-	"zh": {"Chinese", "中文"},
-}
-
-// currencyNames are currencies' English names, by ISO code.
-var currencyNames = map[string]string{
-	"AED": "United Arab Emirates Dirham", "AUD": "Australian Dollar", "BHD": "Bahraini Dinar",
-	"CAD": "Canadian Dollar", "CHF": "Swiss Franc", "CNY": "Chinese Yuan", "EUR": "Euro",
-	"GBP": "British Pound", "INR": "Indian Rupee", "JPY": "Japanese Yen", "KWD": "Kuwaiti Dinar",
-	"OMR": "Omani Rial", "PKR": "Pakistani Rupee", "QAR": "Qatari Riyal", "SAR": "Saudi Riyal",
-	"USD": "US Dollar",
 }

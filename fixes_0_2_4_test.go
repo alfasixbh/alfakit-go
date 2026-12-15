@@ -137,3 +137,61 @@ func TestNavigationIconsResolveHeroicons(t *testing.T) {
 		t.Errorf("unresolved Heroicon names in %s", encoded)
 	}
 }
+
+// TestSelectListsEverythingWithoutCodes: Currencies(), Languages() and Timezones() without
+// codes offer the full lists, as PHP's currencies(), languages() and timezones() do; with
+// codes they keep the codes' order.
+func TestSelectListsEverythingWithoutCodes(t *testing.T) {
+	scope := NewScope("admin", PanelUser{}).WithOperation(OperationCreate)
+	optionsOf := func(f *Select) []map[string]any {
+		options, _ := f.ToSchema(&SchemaContext{Scope: scope})["options"].([]map[string]any)
+		return options
+	}
+	labelOf := func(options []map[string]any, value string) string {
+		for _, m := range options {
+			if m["value"] == value {
+				label, _ := m["label"].(string)
+				return label
+			}
+		}
+		return ""
+	}
+
+	currencies := optionsOf(NewSelect("currency").Currencies())
+	if len(currencies) < 150 {
+		t.Fatalf("Currencies(): %d options", len(currencies))
+	}
+	if got := labelOf(currencies, "BHD"); got != "Bahraini Dinar (BHD)" {
+		t.Errorf("BHD: %q", got)
+	}
+	if first := currencies[0]["label"]; first != "Afghan Afghani (AFN)" {
+		t.Errorf("first currency by name: %v", first)
+	}
+	languages := optionsOf(NewSelect("language").Languages())
+	if len(languages) < 150 {
+		t.Fatalf("Languages(): %d options", len(languages))
+	}
+	if got := labelOf(languages, "ar"); got != "Arabic · العربية" {
+		t.Errorf("ar: %q", got)
+	}
+	if got := labelOf(languages, "en"); got != "English" {
+		t.Errorf("en: %q", got)
+	}
+	zones := optionsOf(NewSelect("timezone").Timezones())
+	if len(zones) < 300 {
+		t.Fatalf("Timezones(): %d options", len(zones))
+	}
+	if got := labelOf(zones, "UTC"); got != "UTC (UTC+00:00)" {
+		t.Errorf("UTC: %q", got)
+	}
+	if first := zones[0]["value"]; first != "Pacific/Midway" && first != "Pacific/Niue" && first != "Pacific/Pago_Pago" {
+		t.Errorf("zones by offset: first %v", first)
+	}
+
+	// With codes: those only, in the given order.
+	assertJSON(t, "chosen currencies", optionsOf(NewSelect("currency").Currencies("USD", "BHD")),
+		[]any{map[string]any{"value": "USD", "label": "US Dollar (USD)"}, map[string]any{"value": "BHD", "label": "Bahraini Dinar (BHD)"}})
+	if got := len(optionsOf(NewSelect("timezone").Timezones("Asia/Bahrain", "Europe/Berlin"))); got != 2 {
+		t.Errorf("chosen zones: %d", got)
+	}
+}

@@ -1,0 +1,1537 @@
+{
+    "currencies": {
+        "AED": "United Arab Emirates Dirham",
+        "AFN": "Afghan Afghani",
+        "ALL": "Albanian Lek",
+        "AMD": "Armenian Dram",
+        "AOA": "Angolan Kwanza",
+        "ARS": "Argentine Peso",
+        "AUD": "Australian Dollar",
+        "AWG": "Aruban Florin",
+        "AZN": "Azerbaijani Manat",
+        "BAM": "Bosnia-Herzegovina Convertible Mark",
+        "BBD": "Barbadian Dollar",
+        "BDT": "Bangladeshi Taka",
+        "BGN": "Bulgarian Lev",
+        "BHD": "Bahraini Dinar",
+        "BIF": "Burundian Franc",
+        "BMD": "Bermudan Dollar",
+        "BND": "Brunei Dollar",
+        "BOB": "Bolivian Boliviano",
+        "BRL": "Brazilian Real",
+        "BSD": "Bahamian Dollar",
+        "BTN": "Bhutanese Ngultrum",
+        "BWP": "Botswanan Pula",
+        "BYN": "Belarusian Ruble",
+        "BZD": "Belize Dollar",
+        "CAD": "Canadian Dollar",
+        "CDF": "Congolese Franc",
+        "CHF": "Swiss Franc",
+        "CLP": "Chilean Peso",
+        "CNY": "Chinese Yuan",
+        "COP": "Colombian Peso",
+        "CRC": "Costa Rican Colón",
+        "CUP": "Cuban Peso",
+        "CVE": "Cape Verdean Escudo",
+        "CZK": "Czech Koruna",
+        "DJF": "Djiboutian Franc",
+        "DKK": "Danish Krone",
+        "DOP": "Dominican Peso",
+        "DZD": "Algerian Dinar",
+        "EGP": "Egyptian Pound",
+        "ERN": "Eritrean Nakfa",
+        "ETB": "Ethiopian Birr",
+        "EUR": "Euro",
+        "FJD": "Fijian Dollar",
+        "FKP": "Falkland Islands Pound",
+        "GBP": "British Pound",
+        "GEL": "Georgian Lari",
+        "GHS": "Ghanaian Cedi",
+        "GIP": "Gibraltar Pound",
+        "GMD": "Gambian Dalasi",
+        "GNF": "Guinean Franc",
+        "GTQ": "Guatemalan Quetzal",
+        "GYD": "Guyanaese Dollar",
+        "HKD": "Hong Kong Dollar",
+        "HNL": "Honduran Lempira",
+        "HTG": "Haitian Gourde",
+        "HUF": "Hungarian Forint",
+        "IDR": "Indonesian Rupiah",
+        "ILS": "Israeli New Shekel",
+        "INR": "Indian Rupee",
+        "IQD": "Iraqi Dinar",
+        "IRR": "Iranian Rial",
+        "ISK": "Icelandic Króna",
+        "JMD": "Jamaican Dollar",
+        "JOD": "Jordanian Dinar",
+        "JPY": "Japanese Yen",
+        "KES": "Kenyan Shilling",
+        "KGS": "Kyrgystani Som",
+        "KHR": "Cambodian Riel",
+        "KMF": "Comorian Franc",
+        "KPW": "North Korean Won",
+        "KRW": "South Korean Won",
+        "KWD": "Kuwaiti Dinar",
+        "KYD": "Cayman Islands Dollar",
+        "KZT": "Kazakhstani Tenge",
+        "LAK": "Laotian Kip",
+        "LBP": "Lebanese Pound",
+        "LKR": "Sri Lankan Rupee",
+        "LRD": "Liberian Dollar",
+        "LSL": "Lesotho Loti",
+        "LYD": "Libyan Dinar",
+        "MAD": "Moroccan Dirham",
+        "MDL": "Moldovan Leu",
+        "MGA": "Malagasy Ariary",
+        "MKD": "Macedonian Denar",
+        "MMK": "Myanmar Kyat",
+        "MNT": "Mongolian Tugrik",
+        "MOP": "Macanese Pataca",
+        "MRU": "Mauritanian Ouguiya",
+        "MUR": "Mauritian Rupee",
+        "MVR": "Maldivian Rufiyaa",
+        "MWK": "Malawian Kwacha",
+        "MXN": "Mexican Peso",
+        "MYR": "Malaysian Ringgit",
+        "MZN": "Mozambican Metical",
+        "NAD": "Namibian Dollar",
+        "NGN": "Nigerian Naira",
+        "NIO": "Nicaraguan Córdoba",
+        "NOK": "Norwegian Krone",
+        "NPR": "Nepalese Rupee",
+        "NZD": "New Zealand Dollar",
+        "OMR": "Omani Rial",
+        "PAB": "Panamanian Balboa",
+        "PEN": "Peruvian Sol",
+        "PGK": "Papua New Guinean Kina",
+        "PHP": "Philippine Peso",
+        "PKR": "Pakistani Rupee",
+        "PLN": "Polish Zloty",
+        "PYG": "Paraguayan Guarani",
+        "QAR": "Qatari Riyal",
+        "RON": "Romanian Leu",
+        "RSD": "Serbian Dinar",
+        "RUB": "Russian Ruble",
+        "RWF": "Rwandan Franc",
+        "SAR": "Saudi Riyal",
+        "SBD": "Solomon Islands Dollar",
+        "SCR": "Seychellois Rupee",
+        "SDG": "Sudanese Pound",
+        "SEK": "Swedish Krona",
+        "SGD": "Singapore Dollar",
+        "SHP": "St. Helena Pound",
+        "SLE": "Sierra Leonean Leone",
+        "SOS": "Somali Shilling",
+        "SRD": "Surinamese Dollar",
+        "SSP": "South Sudanese Pound",
+        "STN": "São Tomé & Príncipe Dobra",
+        "SYP": "Syrian Pound",
+        "SZL": "Swazi Lilangeni",
+        "THB": "Thai Baht",
+        "TJS": "Tajikistani Somoni",
+        "TMT": "Turkmenistani Manat",
+        "TND": "Tunisian Dinar",
+        "TOP": "Tongan Paʻanga",
+        "TRY": "Turkish Lira",
+        "TTD": "Trinidad & Tobago Dollar",
+        "TWD": "New Taiwan Dollar",
+        "TZS": "Tanzanian Shilling",
+        "UAH": "Ukrainian Hryvnia",
+        "UGX": "Ugandan Shilling",
+        "USD": "US Dollar",
+        "UYU": "Uruguayan Peso",
+        "UZS": "Uzbekistani Som",
+        "VES": "Venezuelan Bolívar",
+        "VND": "Vietnamese Dong",
+        "VUV": "Vanuatu Vatu",
+        "WST": "Samoan Tala",
+        "XAF": "Central African CFA Franc",
+        "XCD": "East Caribbean Dollar",
+        "XCG": "Caribbean guilder",
+        "XOF": "West African CFA Franc",
+        "XPF": "CFP Franc",
+        "YER": "Yemeni Rial",
+        "ZAR": "South African Rand",
+        "ZMW": "Zambian Kwacha",
+        "ZWG": "Zimbabwean Gold"
+    },
+    "languages": {
+        "af": [
+            "Afrikaans",
+            "Afrikaans"
+        ],
+        "agq": [
+            "Aghem",
+            "Aghem"
+        ],
+        "ak": [
+            "Akan",
+            "Akan"
+        ],
+        "am": [
+            "Amharic",
+            "አማርኛ"
+        ],
+        "ar": [
+            "Arabic",
+            "العربية"
+        ],
+        "as": [
+            "Assamese",
+            "অসমীয়া"
+        ],
+        "asa": [
+            "Asu",
+            "Kipare"
+        ],
+        "ast": [
+            "Asturian",
+            "Asturianu"
+        ],
+        "az": [
+            "Azerbaijani",
+            "Azərbaycan"
+        ],
+        "bas": [
+            "Basaa",
+            "Ɓàsàa"
+        ],
+        "be": [
+            "Belarusian",
+            "Беларуская"
+        ],
+        "bem": [
+            "Bemba",
+            "Ichibemba"
+        ],
+        "bez": [
+            "Bena",
+            "Hibena"
+        ],
+        "bg": [
+            "Bulgarian",
+            "Български"
+        ],
+        "bgc": [
+            "Haryanvi",
+            "हरियाणवी"
+        ],
+        "bho": [
+            "Bhojpuri",
+            "भोजपुरी"
+        ],
+        "blo": [
+            "Anii",
+            "Anii kagɩja"
+        ],
+        "bm": [
+            "Bambara",
+            "Bamanakan"
+        ],
+        "bn": [
+            "Bangla",
+            "বাংলা"
+        ],
+        "bo": [
+            "Tibetan",
+            "བོད་སྐད་"
+        ],
+        "br": [
+            "Breton",
+            "Brezhoneg"
+        ],
+        "brx": [
+            "Bodo",
+            "बर’"
+        ],
+        "bs": [
+            "Bosnian",
+            "Bosanski"
+        ],
+        "ca": [
+            "Catalan",
+            "Català"
+        ],
+        "ccp": [
+            "Chakma",
+            "𑄌𑄋𑄴𑄟𑄳𑄦"
+        ],
+        "ce": [
+            "Chechen",
+            "Нохчийн"
+        ],
+        "ceb": [
+            "Cebuano",
+            "Cebuano"
+        ],
+        "cgg": [
+            "Chiga",
+            "Rukiga"
+        ],
+        "chr": [
+            "Cherokee",
+            "ᏣᎳᎩ"
+        ],
+        "ckb": [
+            "Central Kurdish",
+            "کوردیی ناوەندی"
+        ],
+        "cs": [
+            "Czech",
+            "Čeština"
+        ],
+        "csw": [
+            "Swampy Cree",
+            "ᓀᐦᐃᓇᐍᐏᐣ"
+        ],
+        "cv": [
+            "Chuvash",
+            "Чӑваш"
+        ],
+        "cy": [
+            "Welsh",
+            "Cymraeg"
+        ],
+        "da": [
+            "Danish",
+            "Dansk"
+        ],
+        "dav": [
+            "Taita",
+            "Kitaita"
+        ],
+        "de": [
+            "German",
+            "Deutsch"
+        ],
+        "dje": [
+            "Zarma",
+            "Zarmaciine"
+        ],
+        "doi": [
+            "Dogri",
+            "डोगरी"
+        ],
+        "dsb": [
+            "Lower Sorbian",
+            "Dolnoserbšćina"
+        ],
+        "dua": [
+            "Duala",
+            "Duálá"
+        ],
+        "dyo": [
+            "Jola-Fonyi",
+            "Joola"
+        ],
+        "dz": [
+            "Dzongkha",
+            "རྫོང་ཁ"
+        ],
+        "ebu": [
+            "Embu",
+            "Kĩembu"
+        ],
+        "ee": [
+            "Ewe",
+            "Eʋegbe"
+        ],
+        "el": [
+            "Greek",
+            "Ελληνικά"
+        ],
+        "en": [
+            "English",
+            "English"
+        ],
+        "eo": [
+            "Esperanto",
+            "Esperanto"
+        ],
+        "es": [
+            "Spanish",
+            "Español"
+        ],
+        "et": [
+            "Estonian",
+            "Eesti"
+        ],
+        "eu": [
+            "Basque",
+            "Euskara"
+        ],
+        "ewo": [
+            "Ewondo",
+            "Ewondo"
+        ],
+        "fa": [
+            "Persian",
+            "فارسی"
+        ],
+        "ff": [
+            "Fula",
+            "Pulaar"
+        ],
+        "fi": [
+            "Finnish",
+            "Suomi"
+        ],
+        "fil": [
+            "Filipino",
+            "Filipino"
+        ],
+        "fo": [
+            "Faroese",
+            "Føroyskt"
+        ],
+        "fr": [
+            "French",
+            "Français"
+        ],
+        "fur": [
+            "Friulian",
+            "Furlan"
+        ],
+        "fy": [
+            "Western Frisian",
+            "Frysk"
+        ],
+        "ga": [
+            "Irish",
+            "Gaeilge"
+        ],
+        "gaa": [
+            "Ga",
+            "Gã"
+        ],
+        "gd": [
+            "Scottish Gaelic",
+            "Gàidhlig"
+        ],
+        "gl": [
+            "Galician",
+            "Galego"
+        ],
+        "gsw": [
+            "Swiss German",
+            "Schwiizertüütsch"
+        ],
+        "gu": [
+            "Gujarati",
+            "ગુજરાતી"
+        ],
+        "guz": [
+            "Gusii",
+            "Ekegusii"
+        ],
+        "gv": [
+            "Manx",
+            "Gaelg"
+        ],
+        "ha": [
+            "Hausa",
+            "Hausa"
+        ],
+        "haw": [
+            "Hawaiian",
+            "ʻŌlelo Hawaiʻi"
+        ],
+        "he": [
+            "Hebrew",
+            "עברית"
+        ],
+        "hi": [
+            "Hindi",
+            "हिन्दी"
+        ],
+        "hr": [
+            "Croatian",
+            "Hrvatski"
+        ],
+        "hsb": [
+            "Upper Sorbian",
+            "Hornjoserbšćina"
+        ],
+        "hu": [
+            "Hungarian",
+            "Magyar"
+        ],
+        "hy": [
+            "Armenian",
+            "Հայերեն"
+        ],
+        "ia": [
+            "Interlingua",
+            "Interlingua"
+        ],
+        "id": [
+            "Indonesian",
+            "Indonesia"
+        ],
+        "ie": [
+            "Interlingue",
+            "Interlingue"
+        ],
+        "ig": [
+            "Igbo",
+            "Igbo"
+        ],
+        "ii": [
+            "Sichuan Yi",
+            "ꆈꌠꉙ"
+        ],
+        "is": [
+            "Icelandic",
+            "Íslenska"
+        ],
+        "it": [
+            "Italian",
+            "Italiano"
+        ],
+        "ja": [
+            "Japanese",
+            "日本語"
+        ],
+        "jgo": [
+            "Ngomba",
+            "Ndaꞌa"
+        ],
+        "jmc": [
+            "Machame",
+            "Kimachame"
+        ],
+        "jv": [
+            "Javanese",
+            "Jawa"
+        ],
+        "ka": [
+            "Georgian",
+            "Ქართული"
+        ],
+        "kab": [
+            "Kabyle",
+            "Taqbaylit"
+        ],
+        "kam": [
+            "Kamba",
+            "Kikamba"
+        ],
+        "kde": [
+            "Makonde",
+            "Chimakonde"
+        ],
+        "kea": [
+            "Kabuverdianu",
+            "Kabuverdianu"
+        ],
+        "kgp": [
+            "Kaingang",
+            "Kanhgág"
+        ],
+        "khq": [
+            "Koyra Chiini",
+            "Koyra ciini"
+        ],
+        "ki": [
+            "Kikuyu",
+            "Gikuyu"
+        ],
+        "kk": [
+            "Kazakh",
+            "Қазақ тілі"
+        ],
+        "kkj": [
+            "Kako",
+            "Kakɔ"
+        ],
+        "kl": [
+            "Kalaallisut",
+            "Kalaallisut"
+        ],
+        "kln": [
+            "Kalenjin",
+            "Kalenjin"
+        ],
+        "km": [
+            "Khmer",
+            "ខ្មែរ"
+        ],
+        "kn": [
+            "Kannada",
+            "ಕನ್ನಡ"
+        ],
+        "ko": [
+            "Korean",
+            "한국어"
+        ],
+        "kok": [
+            "Konkani",
+            "कोंकणी"
+        ],
+        "ks": [
+            "Kashmiri",
+            "کٲشُر"
+        ],
+        "ksb": [
+            "Shambala",
+            "Kishambaa"
+        ],
+        "ksf": [
+            "Bafia",
+            "Rikpa"
+        ],
+        "ksh": [
+            "Colognian",
+            "Kölsch"
+        ],
+        "ku": [
+            "Kurdish",
+            "Kurdî (kurmancî)"
+        ],
+        "kw": [
+            "Cornish",
+            "Kernewek"
+        ],
+        "kxv": [
+            "Kuvi",
+            "Kuvi"
+        ],
+        "ky": [
+            "Kyrgyz",
+            "Кыргызча"
+        ],
+        "lag": [
+            "Langi",
+            "Kɨlaangi"
+        ],
+        "lb": [
+            "Luxembourgish",
+            "Lëtzebuergesch"
+        ],
+        "lg": [
+            "Ganda",
+            "Luganda"
+        ],
+        "lij": [
+            "Ligurian",
+            "Ligure"
+        ],
+        "lkt": [
+            "Lakota",
+            "Lakȟólʼiyapi"
+        ],
+        "lmo": [
+            "Lombard",
+            "Lombard"
+        ],
+        "ln": [
+            "Lingala",
+            "Lingála"
+        ],
+        "lo": [
+            "Lao",
+            "ລາວ"
+        ],
+        "lrc": [
+            "Northern Luri",
+            "لۊری شومالی"
+        ],
+        "lt": [
+            "Lithuanian",
+            "Lietuvių"
+        ],
+        "lu": [
+            "Luba-Katanga",
+            "Tshiluba"
+        ],
+        "luo": [
+            "Luo",
+            "Dholuo"
+        ],
+        "luy": [
+            "Luyia",
+            "Luluhia"
+        ],
+        "lv": [
+            "Latvian",
+            "Latviešu"
+        ],
+        "mai": [
+            "Maithili",
+            "मैथिली"
+        ],
+        "mas": [
+            "Masai",
+            "Maa"
+        ],
+        "mer": [
+            "Meru",
+            "Kĩmĩrũ"
+        ],
+        "mfe": [
+            "Morisyen",
+            "Kreol morisien"
+        ],
+        "mg": [
+            "Malagasy",
+            "Malagasy"
+        ],
+        "mgh": [
+            "Makhuwa-Meetto",
+            "Makua"
+        ],
+        "mgo": [
+            "Metaʼ",
+            "Metaʼ"
+        ],
+        "mi": [
+            "Māori",
+            "Māori"
+        ],
+        "mk": [
+            "Macedonian",
+            "Македонски"
+        ],
+        "ml": [
+            "Malayalam",
+            "മലയാളം"
+        ],
+        "mn": [
+            "Mongolian",
+            "Монгол"
+        ],
+        "mni": [
+            "Manipuri",
+            "মৈতৈলোন্"
+        ],
+        "mr": [
+            "Marathi",
+            "मराठी"
+        ],
+        "ms": [
+            "Malay",
+            "Melayu"
+        ],
+        "mt": [
+            "Maltese",
+            "Malti"
+        ],
+        "mua": [
+            "Mundang",
+            "MUNDAŊ"
+        ],
+        "my": [
+            "Burmese",
+            "မြန်မာ"
+        ],
+        "mzn": [
+            "Mazanderani",
+            "مازرونی"
+        ],
+        "naq": [
+            "Nama",
+            "Khoekhoegowab"
+        ],
+        "nb": [
+            "Norwegian Bokmål",
+            "Norsk bokmål"
+        ],
+        "nd": [
+            "North Ndebele",
+            "IsiNdebele"
+        ],
+        "nds": [
+            "Low German",
+            "Neddersass’sch"
+        ],
+        "ne": [
+            "Nepali",
+            "नेपाली"
+        ],
+        "nl": [
+            "Dutch",
+            "Nederlands"
+        ],
+        "nmg": [
+            "Kwasio",
+            "nmg"
+        ],
+        "nn": [
+            "Norwegian Nynorsk",
+            "Norsk nynorsk"
+        ],
+        "nnh": [
+            "Ngiemboon",
+            "Shwóŋò ngiembɔɔn"
+        ],
+        "no": [
+            "Norwegian",
+            "Norsk"
+        ],
+        "nqo": [
+            "N’Ko",
+            "ߒߞߏ"
+        ],
+        "nso": [
+            "Northern Sotho",
+            "Sesotho sa Leboa"
+        ],
+        "nus": [
+            "Nuer",
+            "Thok Nath"
+        ],
+        "nyn": [
+            "Nyankole",
+            "Runyankore"
+        ],
+        "oc": [
+            "Occitan",
+            "Occitan"
+        ],
+        "om": [
+            "Oromo",
+            "Oromoo"
+        ],
+        "or": [
+            "Odia",
+            "ଓଡ଼ିଆ"
+        ],
+        "os": [
+            "Ossetic",
+            "Ирон"
+        ],
+        "pa": [
+            "Punjabi",
+            "ਪੰਜਾਬੀ"
+        ],
+        "pcm": [
+            "Nigerian Pidgin",
+            "Naijíriá Píjin"
+        ],
+        "pl": [
+            "Polish",
+            "Polski"
+        ],
+        "prg": [
+            "Prussian",
+            "Prūsiskan"
+        ],
+        "ps": [
+            "Pashto",
+            "پښتو"
+        ],
+        "pt": [
+            "Portuguese",
+            "Português"
+        ],
+        "qu": [
+            "Quechua",
+            "Runasimi"
+        ],
+        "raj": [
+            "Rajasthani",
+            "राजस्थानी"
+        ],
+        "rm": [
+            "Romansh",
+            "Rumantsch"
+        ],
+        "rn": [
+            "Rundi",
+            "Ikirundi"
+        ],
+        "ro": [
+            "Romanian",
+            "Română"
+        ],
+        "rof": [
+            "Rombo",
+            "Kihorombo"
+        ],
+        "ru": [
+            "Russian",
+            "Русский"
+        ],
+        "rw": [
+            "Kinyarwanda",
+            "Ikinyarwanda"
+        ],
+        "rwk": [
+            "Rwa",
+            "Kiruwa"
+        ],
+        "sa": [
+            "Sanskrit",
+            "संस्कृत भाषा"
+        ],
+        "sah": [
+            "Yakut",
+            "Саха тыла"
+        ],
+        "saq": [
+            "Samburu",
+            "Kisampur"
+        ],
+        "sat": [
+            "Santali",
+            "ᱥᱟᱱᱛᱟᱲᱤ"
+        ],
+        "sbp": [
+            "Sangu",
+            "Ishisangu"
+        ],
+        "sc": [
+            "Sardinian",
+            "Sardu"
+        ],
+        "sd": [
+            "Sindhi",
+            "سنڌي"
+        ],
+        "se": [
+            "Northern Sami",
+            "Davvisámegiella"
+        ],
+        "seh": [
+            "Sena",
+            "Sena"
+        ],
+        "ses": [
+            "Koyraboro Senni",
+            "Koyraboro senni"
+        ],
+        "sg": [
+            "Sango",
+            "Sängö"
+        ],
+        "shi": [
+            "Tachelhit",
+            "ⵜⴰⵛⵍⵃⵉⵜ"
+        ],
+        "si": [
+            "Sinhala",
+            "සිංහල"
+        ],
+        "sk": [
+            "Slovak",
+            "Slovenčina"
+        ],
+        "sl": [
+            "Slovenian",
+            "Slovenščina"
+        ],
+        "smn": [
+            "Inari Sami",
+            "Anarâškielâ"
+        ],
+        "sn": [
+            "Shona",
+            "ChiShona"
+        ],
+        "so": [
+            "Somali",
+            "Soomaali"
+        ],
+        "sq": [
+            "Albanian",
+            "Shqip"
+        ],
+        "sr": [
+            "Serbian",
+            "Српски"
+        ],
+        "st": [
+            "Southern Sotho",
+            "Sesotho"
+        ],
+        "su": [
+            "Sundanese",
+            "Basa Sunda"
+        ],
+        "sv": [
+            "Swedish",
+            "Svenska"
+        ],
+        "sw": [
+            "Swahili",
+            "Kiswahili"
+        ],
+        "syr": [
+            "Syriac",
+            "ܣܘܪܝܝܐ"
+        ],
+        "szl": [
+            "Silesian",
+            "Ślōnski"
+        ],
+        "ta": [
+            "Tamil",
+            "தமிழ்"
+        ],
+        "te": [
+            "Telugu",
+            "తెలుగు"
+        ],
+        "teo": [
+            "Teso",
+            "Kiteso"
+        ],
+        "tg": [
+            "Tajik",
+            "Тоҷикӣ"
+        ],
+        "th": [
+            "Thai",
+            "ไทย"
+        ],
+        "ti": [
+            "Tigrinya",
+            "ትግርኛ"
+        ],
+        "tk": [
+            "Turkmen",
+            "Türkmen dili"
+        ],
+        "tn": [
+            "Tswana",
+            "Setswana"
+        ],
+        "to": [
+            "Tongan",
+            "Lea fakatonga"
+        ],
+        "tok": [
+            "Toki Pona",
+            "Toki pona"
+        ],
+        "tr": [
+            "Turkish",
+            "Türkçe"
+        ],
+        "tt": [
+            "Tatar",
+            "Татар"
+        ],
+        "twq": [
+            "Tasawaq",
+            "Tasawaq senni"
+        ],
+        "tzm": [
+            "Central Atlas Tamazight",
+            "Tamaziɣt n laṭlaṣ"
+        ],
+        "ug": [
+            "Uyghur",
+            "ئۇيغۇرچە"
+        ],
+        "uk": [
+            "Ukrainian",
+            "Українська"
+        ],
+        "ur": [
+            "Urdu",
+            "اردو"
+        ],
+        "uz": [
+            "Uzbek",
+            "O‘zbek"
+        ],
+        "vai": [
+            "Vai",
+            "ꕙꔤ"
+        ],
+        "vec": [
+            "Venetian",
+            "Veneto"
+        ],
+        "vi": [
+            "Vietnamese",
+            "Tiếng Việt"
+        ],
+        "vmw": [
+            "Makhuwa",
+            "Emakhuwa"
+        ],
+        "vun": [
+            "Vunjo",
+            "Kyivunjo"
+        ],
+        "wae": [
+            "Walser",
+            "Walser"
+        ],
+        "wo": [
+            "Wolof",
+            "Wolof"
+        ],
+        "xh": [
+            "Xhosa",
+            "IsiXhosa"
+        ],
+        "xnr": [
+            "Kangri",
+            "कांगड़ी"
+        ],
+        "xog": [
+            "Soga",
+            "Olusoga"
+        ],
+        "yav": [
+            "Yangben",
+            "Nuasue"
+        ],
+        "yi": [
+            "Yiddish",
+            "ייִדיש"
+        ],
+        "yo": [
+            "Yoruba",
+            "Èdè Yorùbá"
+        ],
+        "yrl": [
+            "Nheengatu",
+            "Nheẽgatu"
+        ],
+        "yue": [
+            "Cantonese",
+            "粵語"
+        ],
+        "za": [
+            "Zhuang",
+            "Vahcuengh"
+        ],
+        "zgh": [
+            "Standard Moroccan Tamazight",
+            "ⵜⴰⵎⴰⵣⵉⵖⵜ"
+        ],
+        "zh": [
+            "Chinese",
+            "中文"
+        ],
+        "zu": [
+            "Zulu",
+            "IsiZulu"
+        ]
+    },
+    "timezones": [
+        "Africa/Abidjan",
+        "Africa/Accra",
+        "Africa/Addis_Ababa",
+        "Africa/Algiers",
+        "Africa/Asmara",
+        "Africa/Bamako",
+        "Africa/Bangui",
+        "Africa/Banjul",
+        "Africa/Bissau",
+        "Africa/Blantyre",
+        "Africa/Brazzaville",
+        "Africa/Bujumbura",
+        "Africa/Cairo",
+        "Africa/Casablanca",
+        "Africa/Ceuta",
+        "Africa/Conakry",
+        "Africa/Dakar",
+        "Africa/Dar_es_Salaam",
+        "Africa/Djibouti",
+        "Africa/Douala",
+        "Africa/El_Aaiun",
+        "Africa/Freetown",
+        "Africa/Gaborone",
+        "Africa/Harare",
+        "Africa/Johannesburg",
+        "Africa/Juba",
+        "Africa/Kampala",
+        "Africa/Khartoum",
+        "Africa/Kigali",
+        "Africa/Kinshasa",
+        "Africa/Lagos",
+        "Africa/Libreville",
+        "Africa/Lome",
+        "Africa/Luanda",
+        "Africa/Lubumbashi",
+        "Africa/Lusaka",
+        "Africa/Malabo",
+        "Africa/Maputo",
+        "Africa/Maseru",
+        "Africa/Mbabane",
+        "Africa/Mogadishu",
+        "Africa/Monrovia",
+        "Africa/Nairobi",
+        "Africa/Ndjamena",
+        "Africa/Niamey",
+        "Africa/Nouakchott",
+        "Africa/Ouagadougou",
+        "Africa/Porto-Novo",
+        "Africa/Sao_Tome",
+        "Africa/Tripoli",
+        "Africa/Tunis",
+        "Africa/Windhoek",
+        "America/Adak",
+        "America/Anchorage",
+        "America/Anguilla",
+        "America/Antigua",
+        "America/Araguaina",
+        "America/Argentina/Buenos_Aires",
+        "America/Argentina/Catamarca",
+        "America/Argentina/Cordoba",
+        "America/Argentina/Jujuy",
+        "America/Argentina/La_Rioja",
+        "America/Argentina/Mendoza",
+        "America/Argentina/Rio_Gallegos",
+        "America/Argentina/Salta",
+        "America/Argentina/San_Juan",
+        "America/Argentina/San_Luis",
+        "America/Argentina/Tucuman",
+        "America/Argentina/Ushuaia",
+        "America/Aruba",
+        "America/Asuncion",
+        "America/Atikokan",
+        "America/Bahia",
+        "America/Bahia_Banderas",
+        "America/Barbados",
+        "America/Belem",
+        "America/Belize",
+        "America/Blanc-Sablon",
+        "America/Boa_Vista",
+        "America/Bogota",
+        "America/Boise",
+        "America/Cambridge_Bay",
+        "America/Campo_Grande",
+        "America/Cancun",
+        "America/Caracas",
+        "America/Cayenne",
+        "America/Cayman",
+        "America/Chicago",
+        "America/Chihuahua",
+        "America/Ciudad_Juarez",
+        "America/Costa_Rica",
+        "America/Coyhaique",
+        "America/Creston",
+        "America/Cuiaba",
+        "America/Curacao",
+        "America/Danmarkshavn",
+        "America/Dawson",
+        "America/Dawson_Creek",
+        "America/Denver",
+        "America/Detroit",
+        "America/Dominica",
+        "America/Edmonton",
+        "America/Eirunepe",
+        "America/El_Salvador",
+        "America/Fort_Nelson",
+        "America/Fortaleza",
+        "America/Glace_Bay",
+        "America/Goose_Bay",
+        "America/Grand_Turk",
+        "America/Grenada",
+        "America/Guadeloupe",
+        "America/Guatemala",
+        "America/Guayaquil",
+        "America/Guyana",
+        "America/Halifax",
+        "America/Havana",
+        "America/Hermosillo",
+        "America/Indiana/Indianapolis",
+        "America/Indiana/Knox",
+        "America/Indiana/Marengo",
+        "America/Indiana/Petersburg",
+        "America/Indiana/Tell_City",
+        "America/Indiana/Vevay",
+        "America/Indiana/Vincennes",
+        "America/Indiana/Winamac",
+        "America/Inuvik",
+        "America/Iqaluit",
+        "America/Jamaica",
+        "America/Juneau",
+        "America/Kentucky/Louisville",
+        "America/Kentucky/Monticello",
+        "America/Kralendijk",
+        "America/La_Paz",
+        "America/Lima",
+        "America/Los_Angeles",
+        "America/Lower_Princes",
+        "America/Maceio",
+        "America/Managua",
+        "America/Manaus",
+        "America/Marigot",
+        "America/Martinique",
+        "America/Matamoros",
+        "America/Mazatlan",
+        "America/Menominee",
+        "America/Merida",
+        "America/Metlakatla",
+        "America/Mexico_City",
+        "America/Miquelon",
+        "America/Moncton",
+        "America/Monterrey",
+        "America/Montevideo",
+        "America/Montserrat",
+        "America/Nassau",
+        "America/New_York",
+        "America/Nome",
+        "America/Noronha",
+        "America/North_Dakota/Beulah",
+        "America/North_Dakota/Center",
+        "America/North_Dakota/New_Salem",
+        "America/Nuuk",
+        "America/Ojinaga",
+        "America/Panama",
+        "America/Paramaribo",
+        "America/Phoenix",
+        "America/Port-au-Prince",
+        "America/Port_of_Spain",
+        "America/Porto_Velho",
+        "America/Puerto_Rico",
+        "America/Punta_Arenas",
+        "America/Rankin_Inlet",
+        "America/Recife",
+        "America/Regina",
+        "America/Resolute",
+        "America/Rio_Branco",
+        "America/Santarem",
+        "America/Santiago",
+        "America/Santo_Domingo",
+        "America/Sao_Paulo",
+        "America/Scoresbysund",
+        "America/Sitka",
+        "America/St_Barthelemy",
+        "America/St_Johns",
+        "America/St_Kitts",
+        "America/St_Lucia",
+        "America/St_Thomas",
+        "America/St_Vincent",
+        "America/Swift_Current",
+        "America/Tegucigalpa",
+        "America/Thule",
+        "America/Tijuana",
+        "America/Toronto",
+        "America/Tortola",
+        "America/Vancouver",
+        "America/Whitehorse",
+        "America/Winnipeg",
+        "America/Yakutat",
+        "Antarctica/Casey",
+        "Antarctica/Davis",
+        "Antarctica/DumontDUrville",
+        "Antarctica/Macquarie",
+        "Antarctica/Mawson",
+        "Antarctica/McMurdo",
+        "Antarctica/Palmer",
+        "Antarctica/Rothera",
+        "Antarctica/Syowa",
+        "Antarctica/Troll",
+        "Antarctica/Vostok",
+        "Arctic/Longyearbyen",
+        "Asia/Aden",
+        "Asia/Almaty",
+        "Asia/Amman",
+        "Asia/Anadyr",
+        "Asia/Aqtau",
+        "Asia/Aqtobe",
+        "Asia/Ashgabat",
+        "Asia/Atyrau",
+        "Asia/Baghdad",
+        "Asia/Bahrain",
+        "Asia/Baku",
+        "Asia/Bangkok",
+        "Asia/Barnaul",
+        "Asia/Beirut",
+        "Asia/Bishkek",
+        "Asia/Brunei",
+        "Asia/Chita",
+        "Asia/Colombo",
+        "Asia/Damascus",
+        "Asia/Dhaka",
+        "Asia/Dili",
+        "Asia/Dubai",
+        "Asia/Dushanbe",
+        "Asia/Famagusta",
+        "Asia/Gaza",
+        "Asia/Hebron",
+        "Asia/Ho_Chi_Minh",
+        "Asia/Hong_Kong",
+        "Asia/Hovd",
+        "Asia/Irkutsk",
+        "Asia/Jakarta",
+        "Asia/Jayapura",
+        "Asia/Jerusalem",
+        "Asia/Kabul",
+        "Asia/Kamchatka",
+        "Asia/Karachi",
+        "Asia/Kathmandu",
+        "Asia/Khandyga",
+        "Asia/Kolkata",
+        "Asia/Krasnoyarsk",
+        "Asia/Kuala_Lumpur",
+        "Asia/Kuching",
+        "Asia/Kuwait",
+        "Asia/Macau",
+        "Asia/Magadan",
+        "Asia/Makassar",
+        "Asia/Manila",
+        "Asia/Muscat",
+        "Asia/Nicosia",
+        "Asia/Novokuznetsk",
+        "Asia/Novosibirsk",
+        "Asia/Omsk",
+        "Asia/Oral",
+        "Asia/Phnom_Penh",
+        "Asia/Pontianak",
+        "Asia/Pyongyang",
+        "Asia/Qatar",
+        "Asia/Qostanay",
+        "Asia/Qyzylorda",
+        "Asia/Riyadh",
+        "Asia/Sakhalin",
+        "Asia/Samarkand",
+        "Asia/Seoul",
+        "Asia/Shanghai",
+        "Asia/Singapore",
+        "Asia/Srednekolymsk",
+        "Asia/Taipei",
+        "Asia/Tashkent",
+        "Asia/Tbilisi",
+        "Asia/Tehran",
+        "Asia/Thimphu",
+        "Asia/Tokyo",
+        "Asia/Tomsk",
+        "Asia/Ulaanbaatar",
+        "Asia/Urumqi",
+        "Asia/Ust-Nera",
+        "Asia/Vientiane",
+        "Asia/Vladivostok",
+        "Asia/Yakutsk",
+        "Asia/Yangon",
+        "Asia/Yekaterinburg",
+        "Asia/Yerevan",
+        "Atlantic/Azores",
+        "Atlantic/Bermuda",
+        "Atlantic/Canary",
+        "Atlantic/Cape_Verde",
+        "Atlantic/Faroe",
+        "Atlantic/Madeira",
+        "Atlantic/Reykjavik",
+        "Atlantic/South_Georgia",
+        "Atlantic/St_Helena",
+        "Atlantic/Stanley",
+        "Australia/Adelaide",
+        "Australia/Brisbane",
+        "Australia/Broken_Hill",
+        "Australia/Darwin",
+        "Australia/Eucla",
+        "Australia/Hobart",
+        "Australia/Lindeman",
+        "Australia/Lord_Howe",
+        "Australia/Melbourne",
+        "Australia/Perth",
+        "Australia/Sydney",
+        "Europe/Amsterdam",
+        "Europe/Andorra",
+        "Europe/Astrakhan",
+        "Europe/Athens",
+        "Europe/Belgrade",
+        "Europe/Berlin",
+        "Europe/Bratislava",
+        "Europe/Brussels",
+        "Europe/Bucharest",
+        "Europe/Budapest",
+        "Europe/Busingen",
+        "Europe/Chisinau",
+        "Europe/Copenhagen",
+        "Europe/Dublin",
+        "Europe/Gibraltar",
+        "Europe/Guernsey",
+        "Europe/Helsinki",
+        "Europe/Isle_of_Man",
+        "Europe/Istanbul",
+        "Europe/Jersey",
+        "Europe/Kaliningrad",
+        "Europe/Kirov",
+        "Europe/Kyiv",
+        "Europe/Lisbon",
+        "Europe/Ljubljana",
+        "Europe/London",
+        "Europe/Luxembourg",
+        "Europe/Madrid",
+        "Europe/Malta",
+        "Europe/Mariehamn",
+        "Europe/Minsk",
+        "Europe/Monaco",
+        "Europe/Moscow",
+        "Europe/Oslo",
+        "Europe/Paris",
+        "Europe/Podgorica",
+        "Europe/Prague",
+        "Europe/Riga",
+        "Europe/Rome",
+        "Europe/Samara",
+        "Europe/San_Marino",
+        "Europe/Sarajevo",
+        "Europe/Saratov",
+        "Europe/Simferopol",
+        "Europe/Skopje",
+        "Europe/Sofia",
+        "Europe/Stockholm",
+        "Europe/Tallinn",
+        "Europe/Tirane",
+        "Europe/Ulyanovsk",
+        "Europe/Vaduz",
+        "Europe/Vatican",
+        "Europe/Vienna",
+        "Europe/Vilnius",
+        "Europe/Volgograd",
+        "Europe/Warsaw",
+        "Europe/Zagreb",
+        "Europe/Zurich",
+        "Indian/Antananarivo",
+        "Indian/Chagos",
+        "Indian/Christmas",
+        "Indian/Cocos",
+        "Indian/Comoro",
+        "Indian/Kerguelen",
+        "Indian/Mahe",
+        "Indian/Maldives",
+        "Indian/Mauritius",
+        "Indian/Mayotte",
+        "Indian/Reunion",
+        "Pacific/Apia",
+        "Pacific/Auckland",
+        "Pacific/Bougainville",
+        "Pacific/Chatham",
+        "Pacific/Chuuk",
+        "Pacific/Easter",
+        "Pacific/Efate",
+        "Pacific/Fakaofo",
+        "Pacific/Fiji",
+        "Pacific/Funafuti",
+        "Pacific/Galapagos",
+        "Pacific/Gambier",
+        "Pacific/Guadalcanal",
+        "Pacific/Guam",
+        "Pacific/Honolulu",
+        "Pacific/Kanton",
+        "Pacific/Kiritimati",
+        "Pacific/Kosrae",
+        "Pacific/Kwajalein",
+        "Pacific/Majuro",
+        "Pacific/Marquesas",
+        "Pacific/Midway",
+        "Pacific/Nauru",
+        "Pacific/Niue",
+        "Pacific/Norfolk",
+        "Pacific/Noumea",
+        "Pacific/Pago_Pago",
+        "Pacific/Palau",
+        "Pacific/Pitcairn",
+        "Pacific/Pohnpei",
+        "Pacific/Port_Moresby",
+        "Pacific/Rarotonga",
+        "Pacific/Saipan",
+        "Pacific/Tahiti",
+        "Pacific/Tarawa",
+        "Pacific/Tongatapu",
+        "Pacific/Wake",
+        "Pacific/Wallis",
+        "UTC"
+    ]
+}
