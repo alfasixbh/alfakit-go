@@ -346,8 +346,8 @@ func jsonEqual(a, b any) bool {
 }
 
 // TestConstraintFailuresAreToasts: a save the database refuses (here a duplicate on a unique
-// index added for the test) is a danger toast with the action halted, not a 500: a
-// replicate, the create page and the edit page. Nothing is written.
+// index added for the test) is a danger toast, not a 500: a replicate (its confirmation
+// closes), the create page and the edit page (halted, the input kept). Nothing is written.
 func TestConstraintFailuresAreToasts(t *testing.T) {
 	client, _ := panel(t)
 	if _, err := db.Exec(client.Context(), "create unique index posts_title_unique on posts (title)"); err != nil {
@@ -358,7 +358,7 @@ func TestConstraintFailuresAreToasts(t *testing.T) {
 	list := token(t, client, "/admin/posts")
 	run(t, client, "/admin/posts", map[string]any{"token": list, "component": "table", "action": "replicate", "record": "2"}).
 		AssertOK().AssertFlash("alfakitNotifications.0.title", refused).AssertFlash("alfakitNotifications.0.status", "danger").
-		AssertFlash("alfakitAction.status", "halted")
+		AssertFlash("alfakitAction.status", "cancelled")
 	client.AssertDatabaseCount("posts", 12)
 
 	create := token(t, client, "/admin/posts/create")

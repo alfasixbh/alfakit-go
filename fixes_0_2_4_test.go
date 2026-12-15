@@ -259,3 +259,33 @@ func TestEmptyKeyValueIsStoredAsAnObject(t *testing.T) {
 		assertJSON(t, "read back", form.StateOf(record, scope)["meta"], []any{})
 	}
 }
+
+// TestReplicateWithoutANotNullColumnIsAToast: NewReplicateAction("title") on a table whose
+// title is NOT NULL is refused by the database; the user gets a danger toast and the action
+// stops (its confirmation closes) instead of a 500, and nothing is written.
+func TestReplicateWithoutANotNullColumnIsAToast(t *testing.T) {
+	ctx := fixtureDB(t)
+	source := fixturePostsSource()
+	record, err := source.Find(ctx, int64(1), nil)
+	if err != nil || record == nil {
+		t.Fatal(record, err)
+	}
+	before, _ := db.Table("posts").Count(ctx)
+	owner := &ActionOwner{ModelLabel: "post", Source: source}
+	c := NewActionContext(NewScope("admin", ada()).WithContext(ctx)).WithOwner(owner).WithRecord(record)
+	notifications := &Notifications{}
+	outcome, err := ExecuteAction([]*Action{NewReplicateAction("title")}, c, RunRequest{}, RunEnv{Notifications: notifications})
+	if err != nil {
+		t.Fatalf("a 500: %v", err)
+	}
+	if outcome.Status != RunCancelled {
+		t.Errorf("status %v, want cancelled (a confirmation closes)", outcome.Status)
+	}
+	sent := notifications.Take()
+	if encoded, _ := json.Marshal(sent); len(sent) != 1 || !strings.Contains(string(encoded), "The record could not be processed.") || !strings.Contains(string(encoded), "danger") {
+		t.Errorf("notifications: %s", encoded)
+	}
+	if after, _ := db.Table("posts").Count(ctx); after != before {
+		t.Errorf("posts %d → %d", before, after)
+	}
+}

@@ -55,15 +55,19 @@ release (v0.2, v0.3) may change the API.
   now offer the full lists, as PHP's `currencies()`, `languages()` and `timezones()`: the 154 tender currencies
   and 239 languages ICU names (ordered by name; names in English, from
   `lang/options/lists.json`, written by `php lang/options/generate.php`) and every IANA time
-  zone (ordered by UTC offset, then name). With codes they behave as before; codes the old
+  zone the system's zone database has (ordered by UTC offset, then name; loaded once per
+  process). With codes they behave as before; codes the old
   19-language and 16-currency tables did not know are now named too.
 - A save the database refused for a constraint was a raw 500: `NewReplicateAction("number")`
   leaving out a `NOT NULL` column, or a duplicate on a unique index from a create or edit
   page, a create/edit modal or any action. The user now gets a danger toast ("The record
-  could not be processed.") and the action is halted (the modal stays open, the page keeps
-  the input); nothing is written, uploads stay temporary, after hooks and redirects don't
-  run, and the error goes to the application's error handler. Covers NOT NULL, unique,
-  foreign key and check constraints on PostgreSQL, MySQL/MariaDB and SQLite; other database
+  could not be processed.") instead: a form's modal stays open and a page keeps the input
+  (the action is halted), a confirmation closes (cancelled). The refused write is not
+  saved, uploads stay temporary, after hooks and redirects don't run, and the error goes to
+  the application's error handler. A handler that wrote other rows before the refused one
+  (a bulk action) keeps them: there is no transaction. Covers NOT NULL, unique,
+  foreign key and check constraints on PostgreSQL, MySQL/MariaDB (including 1364, a NOT
+  NULL column left out of an insert) and SQLite; other database
   errors are still 500s. PHP throws here (a 500). Pair unique columns with `Unique(…)` so
   the field shows the message before the save.
 - A reorderable table showed its Reorder button to users whose resource `Can` denies
@@ -73,8 +77,9 @@ release (v0.2, v0.3) may change the API.
 - An empty `KeyValue` was stored as `[]` in its JSON column (with or without `CastJSON`).
   A `TableSource` now stores `{}`, so the column always holds an object; it reads back as an
   empty key-value. The field's state and the browser still carry PHP's `[]` (PHP's `array`
-  cast stores `[]`). In an action's `call.Data` an empty key-value is a value that encodes as
-  `[]` and is not a `map[string]any`; a non-empty one is a `map[string]any` as before.
+  cast stores `[]`). In an action's `call.Data` and a custom `DataSource`'s Create/Update an
+  empty key-value is now the new `alfakit.EmptyKeyValue` (it encodes as `[]`; it was `[]any{}`);
+  a non-empty one is a `map[string]any` as before.
 - Generators wrote "a invoice" ("Open a invoice's payments at …", "nests the records under
   a invoice", "manages a order's …"): the article now follows the label.
 - Running `make:alfakit-widget StatsOverview` again printed "The panel sets its own dashboard:

@@ -419,7 +419,7 @@ cases you skip with the reason.
   and the action halted (`isConstraintViolation`, `TestConstraintFailuresAreToasts`); PHP
   throws (a 500).
 - An empty `KeyValue` is stored as `{}` by `TableSource` (PHP's array cast stores `[]`); its
-  dehydrated state still encodes as `[]` for the fixtures (`emptyKeyValue`,
+  dehydrated state still encodes as `[]` for the fixtures (`EmptyKeyValue`,
   `TestEmptyKeyValueIsStoredAsAnObject`).
 - Editable columns are disabled per cell when the table's owner denies `update` for the
   record, as PHP's `isDisabledForRecord()` (`TestEditableCellsAreDisabledWithoutUpdate`).

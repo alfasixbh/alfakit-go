@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"go.laravel.com/validation"
@@ -313,8 +314,8 @@ func (o *choiceOptions[T]) Timezones(zones ...string) T {
 		}
 		found := make([]zoneOffset, 0, len(list))
 		for _, zone := range list {
-			location, err := time.LoadLocation(zone)
-			if err != nil {
+			location, ok := cachedLocation(zone)
+			if !ok {
 				continue
 			}
 			_, offset := now.In(location).Zone()
@@ -336,4 +337,22 @@ func (o *choiceOptions[T]) Timezones(zones ...string) T {
 		}
 		return options
 	})
+}
+
+// locations are the time zones Timezones has loaded, by name (nil for unknown ones), so the
+// full list is read from the system's zone database once per process.
+var locations sync.Map
+
+// cachedLocation is time.LoadLocation, remembered.
+func cachedLocation(name string) (*time.Location, bool) {
+	if cached, ok := locations.Load(name); ok {
+		location, _ := cached.(*time.Location)
+		return location, location != nil
+	}
+	location, err := time.LoadLocation(name)
+	if err != nil {
+		location = nil
+	}
+	locations.Store(name, location)
+	return location, location != nil
 }

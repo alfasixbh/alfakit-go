@@ -572,7 +572,7 @@ func isNotNullViolation(err error) bool {
 }
 
 // isConstraintViolation reports whether err is a write the database refused for one of its
-// constraints: NOT NULL (above), a unique index (db.IsUniqueViolation), a foreign key
+// constraints: NOT NULL (above, and MySQL's 1364 for a column left out), a unique index (db.IsUniqueViolation), a foreign key
 // (PostgreSQL 23503, MySQL 1451/1452, SQLite 787 `FOREIGN KEY constraint failed`) or a check
 // (PostgreSQL 23514, MySQL 3819, SQLite 275 `CHECK constraint failed`).
 func isConstraintViolation(err error) bool {
@@ -584,7 +584,9 @@ func isConstraintViolation(err error) bool {
 	}
 	if queryErr, ok := errors.AsType[*db.QueryError](err); ok {
 		switch queryErr.Code {
-		case "23503", "23514", "1451", "1452", "3819":
+		// 1364: MySQL's NOT NULL column without a default left out of an insert (a
+		// replica without an excluded column).
+		case "23503", "23514", "1364", "1451", "1452", "3819":
 			return true
 		}
 	}

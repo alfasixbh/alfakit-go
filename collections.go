@@ -302,22 +302,24 @@ func (f *KeyValue) Hydrate(r *Record, _ *Scope) any {
 }
 
 // Dehydrate saves the map (rows become keys; blank keys are dropped). An empty map is
-// emptyKeyValue: `[]` in JSON as PHP sends it, stored as `{}` by a TableSource.
+// EmptyKeyValue: `[]` in JSON as PHP sends it, stored as `{}` by a TableSource.
 func (f *KeyValue) Dehydrate(value any, s *Scope) (any, bool) {
 	m := toMap(value)
 	if len(m) == 0 {
-		return emptyKeyValue{}, f.keep(s)
+		return EmptyKeyValue{}, f.keep(s)
 	}
 	return m, f.keep(s)
 }
 
-// emptyKeyValue is an empty KeyValue's saved value. It encodes as `[]` (PHP's empty array,
-// what the browser and PHP's fixtures carry), and a TableSource stores it as `{}`, so a
-// JSON column of objects keeps holding an object (PHP's array cast stores `[]`).
-type emptyKeyValue struct{}
+// EmptyKeyValue is an empty KeyValue's saved value, what an action's `call.Data` and a
+// DataSource's Create/Update get for it. It encodes as `[]` (PHP's empty array, what the
+// browser and PHP's fixtures carry), and a TableSource stores it as `{}`, so a JSON column
+// of objects keeps holding an object (PHP's array cast stores `[]`). A non-empty KeyValue
+// saves a `map[string]any`.
+type EmptyKeyValue struct{}
 
 // MarshalJSON is `[]`.
-func (emptyKeyValue) MarshalJSON() ([]byte, error) { return []byte("[]"), nil }
+func (EmptyKeyValue) MarshalJSON() ([]byte, error) { return []byte("[]"), nil }
 
 func (f *KeyValue) locked() bool {
 	return !f.addable || !f.deletable || !f.editableKeys || !f.editableValues

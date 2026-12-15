@@ -499,10 +499,15 @@ func ExecuteAction(chain []*Action, c *ActionContext, request RunRequest, env Ru
 	}
 	if isConstraintViolation(err) {
 		// The database refused the write (a NOT NULL column a replica left out, a duplicate
-		// on a unique index): the user gets a danger toast and the modal stays open instead
-		// of a 500; no after hooks, file moves or redirect. The error is reported.
+		// on a unique index): the user gets a danger toast instead of a 500; no after hooks,
+		// file moves or redirect. A form's modal stays open (halted) so the input can be
+		// fixed; a confirmation closes (cancelled), as the NOT NULL dissociate does. The
+		// error is reported.
 		call.report(err)
 		env.Notifications.Send(constraintFailed(c.Scope))
+		if form == nil {
+			return stopped(name, RunCancelled), nil
+		}
 		return stopped(name, RunHalted), nil
 	}
 	if err == nil {
