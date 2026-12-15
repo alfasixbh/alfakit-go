@@ -98,23 +98,26 @@ type Table struct {
 	afterReordering           []func(order []string)
 	paginatedWhileReordering  bool
 	reorderableColumns        bool
-	columnOrder               []string
-	emptyStateHeading         string
-	emptyStateDescription     string
-	emptyStateIcon            string
-	groups                    []*TableGroup
-	defaultGroup              string
-	defaultGroupDirection     string
-	groupingSettingsHidden    bool
-	groupingDirectionHidden   bool
-	collapsedGroupsByDefault  bool
-	noPageSummary             bool
-	noAllTableSummary         bool
-	persist                   persistence
-	identifier                string
-	columnManagerColumns      any
-	columnManagerLayout       string
-	virtualizeThreshold       int
+	// reorderDenied hides the reorder button from a user the resource refuses `update`
+	// (the reorder endpoint answers them 403); records keep the reorder column's order.
+	reorderDenied            bool
+	columnOrder              []string
+	emptyStateHeading        string
+	emptyStateDescription    string
+	emptyStateIcon           string
+	groups                   []*TableGroup
+	defaultGroup             string
+	defaultGroupDirection    string
+	groupingSettingsHidden   bool
+	groupingDirectionHidden  bool
+	collapsedGroupsByDefault bool
+	noPageSummary            bool
+	noAllTableSummary        bool
+	persist                  persistence
+	identifier               string
+	columnManagerColumns     any
+	columnManagerLayout      string
+	virtualizeThreshold      int
 }
 
 // NewTable returns a table of columns.
@@ -660,8 +663,12 @@ func (t *Table) IsRecordSelectable(r *Record) bool {
 }
 
 func (t *Table) unpaginatedForReordering(state TableState) bool {
-	return t.IsReorderable() && state.Reordering && !t.paginatedWhileReordering
+	return t.offersReordering() && state.Reordering && !t.paginatedWhileReordering
 }
+
+// offersReordering reports whether the user is offered the reorder button: a reorderable
+// table they may update.
+func (t *Table) offersReordering() bool { return t.IsReorderable() && !t.reorderDenied }
 
 // effectiveFilterState is the filters' state: the request's, or each filter's default
 // until the filters are given (or restored from the session).
@@ -1094,7 +1101,7 @@ func (t *Table) Load(ctx context.Context, source DataSource, state TableState, s
 		putBool(m, "selectCurrentPageOnly", t.selectCurrentPageOnly)
 	}
 	putString(m, "pollingInterval", t.pollingInterval)
-	if t.IsReorderable() {
+	if t.offersReordering() {
 		m["reorderable"] = true
 		putBool(m, "reordering", state.Reordering)
 		putBool(m, "paginatedWhileReordering", t.paginatedWhileReordering)

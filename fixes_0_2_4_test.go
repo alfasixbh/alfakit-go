@@ -195,3 +195,38 @@ func TestSelectListsEverythingWithoutCodes(t *testing.T) {
 		t.Errorf("chosen zones: %d", got)
 	}
 }
+
+// reorderResource is a reorderable posts list whose Can allows update or not.
+type reorderResource struct{ update bool }
+
+func (reorderResource) Slug() string       { return "posts" }
+func (reorderResource) ModelLabel() string { return "post" }
+func (reorderResource) Source() DataSource { return fixturePostsSource() }
+func (reorderResource) Form(*Scope) *Form  { return NewForm() }
+func (reorderResource) Table(*Scope) *Table {
+	return posts().Columns(titleColumn()).Reorderable("rating", "asc")
+}
+func (r reorderResource) Can(a Ability, _ *Scope) bool { return a != AbilityUpdate || r.update }
+
+// TestReorderNeedsUpdate: the table is sent as reorderable only to a user the resource lets
+// update (the reorder endpoint answers the others 403); the order stays the reorder column's.
+func TestReorderNeedsUpdate(t *testing.T) {
+	ctx := fixtureDB(t)
+	p := fxPanel()
+	for _, update := range []bool{true, false} {
+		resource := reorderResource{update: update}
+		s := NewScope("admin", ada()).WithContext(ctx)
+		table := p.tableFor(resource, s)
+		state := ParseTableState("reordering=1", table.Identifier())
+		schema, err := table.Load(ctx, resource.Source(), state, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := schema["reorderable"] == true; got != update {
+			t.Errorf("update %v: reorderable %v", update, got)
+		}
+		if got := schema["reordering"] == true; got != update {
+			t.Errorf("update %v: reordering %v", update, got)
+		}
+	}
+}

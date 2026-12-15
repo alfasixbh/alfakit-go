@@ -103,6 +103,8 @@ func (p *Panel) tableFor(resource Resource, s *Scope) *Table {
 		table.PluralModelLabel(PluralModelLabelOf(resource))
 	}
 	canUpdate := Can(resource, AbilityUpdate, s)
+	// The reorder endpoint refuses a user who may not update (403): don't offer the button.
+	table.reorderDenied = !canUpdate
 	viewable := canView(resource, s)
 	switch {
 	case table.recordURL != nil:

@@ -66,6 +66,10 @@ release (v0.2, v0.3) may change the API.
   foreign key and check constraints on PostgreSQL, MySQL/MariaDB and SQLite; other database
   errors are still 500s. PHP throws here (a 500). Pair unique columns with `Unique(…)` so
   the field shows the message before the save.
+- A reorderable table showed its Reorder button to users whose resource `Can` denies
+  `Update`, and Done answered 403. The table is now sent as reorderable (and enters
+  reordering mode) only for users who may update; records keep the reorder column's order.
+  Editable cells stay disabled as before.
 
 ## [0.2.3] - 2026-12-10
 
