@@ -8,6 +8,8 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-15
+
 ### Added
 
 - `Unique(table, column...)` on every field: refuses a value the table's column already
@@ -370,7 +372,8 @@ MFA, tenancy, import and export, plugins, clusters, real-time broadcasting, Morp
 table tabs and saved views, and the internal endpoints the panel does not advertise (see
 `PORTING.md`).
 
-[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.0...v0.2.1
