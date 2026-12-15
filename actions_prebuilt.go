@@ -571,6 +571,40 @@ func isNotNullViolation(err error) bool {
 	return strings.Contains(err.Error(), "NOT NULL constraint failed")
 }
 
+// isConstraintViolation reports whether err is a write the database refused for one of its
+// constraints: NOT NULL (above), a unique index (db.IsUniqueViolation), a foreign key
+// (PostgreSQL 23503, MySQL 1451/1452, SQLite 787 `FOREIGN KEY constraint failed`) or a check
+// (PostgreSQL 23514, MySQL 3819, SQLite 275 `CHECK constraint failed`).
+func isConstraintViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	if isNotNullViolation(err) || db.IsUniqueViolation(err) {
+		return true
+	}
+	if queryErr, ok := errors.AsType[*db.QueryError](err); ok {
+		switch queryErr.Code {
+		case "23503", "23514", "1451", "1452", "3819":
+			return true
+		}
+	}
+	if coded, ok := errors.AsType[interface {
+		error
+		Code() int
+	}](err); ok && (coded.Code() == 787 || coded.Code() == 275) {
+		return true
+	}
+	message := err.Error()
+	return strings.Contains(message, "FOREIGN KEY constraint failed") || strings.Contains(message, "CHECK constraint failed")
+}
+
+// constraintFailed is the danger toast of a save the database refused (isConstraintViolation):
+// PHP's save() throws there (a 500). There is no dedicated PHP string, so the toast reuses
+// the bulk wording ("The record could not be processed."), as the NOT NULL dissociate does.
+func constraintFailed(s *Scope) *Notification {
+	return NewNotification().Danger().Title(textBulkFailed(s, 1, 1))
+}
+
 func recordKeys(records []*Record) []any {
 	keys := make([]any, len(records))
 	for i, record := range records {

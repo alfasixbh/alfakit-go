@@ -57,6 +57,15 @@ release (v0.2, v0.3) may change the API.
   `lang/options/lists.json`, written by `php lang/options/generate.php`) and every IANA time
   zone (ordered by UTC offset, then name). With codes they behave as before; codes the old
   19-language and 16-currency tables did not know are now named too.
+- A save the database refused for a constraint was a raw 500: `NewReplicateAction("number")`
+  leaving out a `NOT NULL` column, or a duplicate on a unique index from a create or edit
+  page, a create/edit modal or any action. The user now gets a danger toast ("The record
+  could not be processed.") and the action is halted (the modal stays open, the page keeps
+  the input); nothing is written, uploads stay temporary, after hooks and redirects don't
+  run, and the error goes to the application's error handler. Covers NOT NULL, unique,
+  foreign key and check constraints on PostgreSQL, MySQL/MariaDB and SQLite; other database
+  errors are still 500s. PHP throws here (a 500). Pair unique columns with `Unique(…)` so
+  the field shows the message before the save.
 
 ## [0.2.3] - 2026-12-10
 

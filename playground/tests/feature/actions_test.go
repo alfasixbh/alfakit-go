@@ -344,3 +344,34 @@ func jsonEqual(a, b any) bool {
 	_ = json.Unmarshal(rb, &y)
 	return reflect.DeepEqual(x, y)
 }
+
+// TestConstraintFailuresAreToasts: a save the database refuses (here a duplicate on a unique
+// index added for the test) is a danger toast with the action halted, not a 500: a
+// replicate, the create page and the edit page. Nothing is written.
+func TestConstraintFailuresAreToasts(t *testing.T) {
+	client, _ := panel(t)
+	if _, err := db.Exec(client.Context(), "create unique index posts_title_unique on posts (title)"); err != nil {
+		t.Fatal(err)
+	}
+	const refused = "The record could not be processed."
+
+	list := token(t, client, "/admin/posts")
+	run(t, client, "/admin/posts", map[string]any{"token": list, "component": "table", "action": "replicate", "record": "2"}).
+		AssertOK().AssertFlash("alfakitNotifications.0.title", refused).AssertFlash("alfakitNotifications.0.status", "danger").
+		AssertFlash("alfakitAction.status", "halted")
+	client.AssertDatabaseCount("posts", 12)
+
+	create := token(t, client, "/admin/posts/create")
+	visit(t, client.From("/admin/posts/create").WithoutRedirects(), actionsEndpoint, map[string]any{
+		"token": create, "action": "create", "data": map[string]any{"title": "Post 3", "status": "draft"},
+	}).AssertRedirect("/admin/posts/create")
+	client.Get("/admin/posts/create").AssertFlash("alfakitNotifications.0.title", refused).AssertFlash("alfakitAction.status", "halted")
+	client.AssertDatabaseCount("posts", 12)
+
+	edit := token(t, client, "/admin/posts/1/edit")
+	visit(t, client.From("/admin/posts/1/edit").WithoutRedirects(), actionsEndpoint, map[string]any{
+		"token": edit, "action": "save", "data": map[string]any{"title": "Post 3", "status": "draft"},
+	}).AssertRedirect("/admin/posts/1/edit")
+	client.Get("/admin/posts/1/edit").AssertFlash("alfakitNotifications.0.title", refused)
+	client.AssertDatabaseHas("posts", db.Values{"id": 1, "title": "Post 1"})
+}

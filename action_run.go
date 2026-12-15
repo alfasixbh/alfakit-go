@@ -497,6 +497,14 @@ func ExecuteAction(chain []*Action, c *ActionContext, request RunRequest, env Ru
 	if err == nil && action.handler != nil {
 		result, err = action.handler(call)
 	}
+	if isConstraintViolation(err) {
+		// The database refused the write (a NOT NULL column a replica left out, a duplicate
+		// on a unique index): the user gets a danger toast and the modal stays open instead
+		// of a 500; no after hooks, file moves or redirect. The error is reported.
+		call.report(err)
+		env.Notifications.Send(constraintFailed(c.Scope))
+		return stopped(name, RunHalted), nil
+	}
 	if err == nil {
 		err = runHooks(action.after, call)
 	}

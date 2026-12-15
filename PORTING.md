@@ -414,6 +414,10 @@ cases you skip with the reason.
 - `KeyValueEntry` and `RepeatableEntry` decode JSON text (an object or a list) themselves, so a
   column saved by `KeyValue`/`Repeater` shows without `Cast(…, CastJSON)`; PHP relies on the
   model's `array` cast (`TestEntriesDecodeJSONText`).
+- A save refused for a database constraint (NOT NULL, unique, foreign key, check) in an
+  action's handler or on a create/edit page is a danger toast with `actions.bulk.all_failed`
+  and the action halted (`isConstraintViolation`, `TestConstraintFailuresAreToasts`); PHP
+  throws (a 500).
 - Editable columns are disabled per cell when the table's owner denies `update` for the
   record, as PHP's `isDisabledForRecord()` (`TestEditableCellsAreDisabledWithoutUpdate`).
 - `alfakit:install` (no PHP counterpart for the error page: PHP's panels render errors with

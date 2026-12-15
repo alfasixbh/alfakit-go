@@ -644,6 +644,9 @@ func (p *Panel) pageForm(r *web.Request, c PageContext, params actionParams) *we
 			return web.InvalidErrors(invalid)
 		}
 		key, err := resource.Source().Create(r, values)
+		if isConstraintViolation(err) {
+			return constraintRefused(r, req.scope, params.action, err, p.URL(""))
+		}
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -676,7 +679,9 @@ func (p *Panel) pageForm(r *web.Request, c PageContext, params actionParams) *we
 	if len(invalid) > 0 {
 		return web.InvalidErrors(invalid)
 	}
-	if err := resource.Source().Update(r, record.Key, values); err != nil {
+	if err := resource.Source().Update(r, record.Key, values); isConstraintViolation(err) {
+		return constraintRefused(r, req.scope, params.action, err, p.URL(""))
+	} else if err != nil {
 		return web.Fail(err)
 	}
 	if err := files.Commit(r); err != nil {
@@ -684,6 +689,17 @@ func (p *Panel) pageForm(r *web.Request, c PageContext, params actionParams) *we
 	}
 	notify(r, params.action, req.scope.T("forms.actions.saved"))
 	return web.Redirect(p.editURL(resource, record))
+}
+
+// constraintRefused answers a create or edit page's save the database refused for a
+// constraint (a duplicate on a unique index, a NOT NULL column): a danger toast and the
+// action halted, back on the page with the user's input kept, instead of a 500. The uploads
+// stay temporary and the error is reported.
+func constraintRefused(r *web.Request, s *Scope, action string, err error, fallback string) *web.Response {
+	r.Report(err)
+	FlashNotifications(r, constraintFailed(s))
+	inertia.Flash(r, "alfakitAction", Map{"name": action, "status": string(RunHalted)})
+	return back(r, fallback)
 }
 
 // notify flashes a success toast titled title (none for "") and the action's result, which
