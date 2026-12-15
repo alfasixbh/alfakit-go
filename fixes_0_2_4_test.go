@@ -2,6 +2,8 @@ package alfakit
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -306,5 +308,40 @@ func TestWizardForm(t *testing.T) {
 	}
 	if block := wizardForm(reorderResource{}, Map{}, create); block["wizard"] != nil {
 		t.Errorf("no WizardFormed: %v", block)
+	}
+}
+
+// deleteResource is a posts resource whose Can allows delete or not.
+type deleteResource struct {
+	reorderResource
+	delete bool
+}
+
+func (r deleteResource) Can(a Ability, _ *Scope) bool { return a != AbilityDelete || r.delete }
+
+// TestEditPageDeleteFollowsCan: the default edit page's Delete is sent only to users who may
+// delete, and not for a record in the trash.
+func TestEditPageDeleteFollowsCan(t *testing.T) {
+	ctx := fixtureDB(t)
+	p := fxPanel()
+	names := func(resource Resource, record *Record) []string {
+		s := NewScope("admin", ada()).WithContext(ctx).WithOperation(OperationEdit).WithRecord(record)
+		c := NewActionContext(s).WithOwner(p.resourceOwner(resource, record.Key)).WithRecord(record)
+		var got []string
+		for _, schema := range ActionSchemas(p.headerActionsFor(resource, "edit", s), c) {
+			got = append(got, fmt.Sprint(schema["name"]))
+		}
+		return got
+	}
+	live := NewRecord(int64(1), map[string]any{"id": int64(1), "title": "One"})
+	if got := names(deleteResource{delete: true}, live); !slices.Equal(got, []string{"delete"}) {
+		t.Errorf("allowed: %v", got)
+	}
+	if got := names(deleteResource{delete: false}, live); len(got) != 0 {
+		t.Errorf("denied: %v", got)
+	}
+	trashed := NewRecord(int64(1), map[string]any{"id": int64(1), "title": "One", "deleted_at": "2026-12-01 00:00:00"})
+	if got := names(deleteResource{delete: true}, trashed); len(got) != 0 {
+		t.Errorf("trashed: %v", got)
 	}
 }
