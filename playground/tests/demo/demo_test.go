@@ -74,7 +74,7 @@ func TestDemoResetRebuildsTheDataAndEmptiesTheUploads(t *testing.T) {
 	if _, err := db.Table("posts").Where("id", ">", 0).Delete(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"covers/a.png", "attachments/b.pdf"} {
+	for _, path := range []string{"covers/a.png", "attachments/b.pdf", "EDITOR.png"} {
 		if err := client.Disk("public").Put(ctx, path, []byte("x")); err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +85,7 @@ func TestDemoResetRebuildsTheDataAndEmptiesTheUploads(t *testing.T) {
 	reset(t, client)
 	client.AssertDatabaseCount("posts", 140)
 	client.AssertDatabaseCount("users", 8)
-	client.Disk("public").AssertMissing("covers/a.png").AssertMissing("attachments/b.pdf")
+	client.Disk("public").AssertMissing("covers/a.png").AssertMissing("attachments/b.pdf").AssertMissing("EDITOR.png")
 	client.Disk("local").AssertMissing("alfakit-tmp/c.png")
 	if _, err := os.Stat(demo.FlagPath(config.From(client.Context()))); !os.IsNotExist(err) {
 		t.Errorf("the maintenance flag is left behind: %v", err)

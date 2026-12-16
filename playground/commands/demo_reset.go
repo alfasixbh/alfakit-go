@@ -25,12 +25,38 @@ func (*DemoReset) Description() string {
 	return "Rebuild the public demo's database and uploads (ALFAKIT_DEMO=true only)"
 }
 
-// demoUploadDirectories are emptied on every reset: the temporary uploads on the default
-// disk and the showcase's files on the public disk.
-var demoUploadDirectories = []struct{ disk, directory string }{
-	{"", "alfakit-tmp"},
-	{"public", "covers"},
-	{"public", "attachments"},
+// emptyUploads deletes what visitors uploaded: the temporary uploads on the default disk and
+// everything on the public disk (showcase covers and attachments, and editor images, which
+// land at its root). The demo seeds no files, so nothing there needs keeping.
+func emptyUploads(ctx context.Context) error {
+	if err := storage.From(ctx).DeleteDirectory(ctx, "alfakit-tmp"); err != nil {
+		return err
+	}
+	public := storage.From(ctx).Disk("public")
+	var directories, files []string
+	for directory, err := range public.Directories(ctx, "") {
+		if err != nil {
+			return err
+		}
+		directories = append(directories, directory)
+	}
+	for file, err := range public.Files(ctx, "") {
+		if err != nil {
+			return err
+		}
+		files = append(files, file)
+	}
+	for _, directory := range directories {
+		if err := public.DeleteDirectory(ctx, directory); err != nil {
+			return err
+		}
+	}
+	for _, file := range files {
+		if err := public.Delete(ctx, file); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (*DemoReset) Run(ctx context.Context, c *console.Console) error {
@@ -46,14 +72,8 @@ func (*DemoReset) Run(ctx context.Context, c *console.Console) error {
 	}
 	defer os.Remove(flag)
 
-	for _, place := range demoUploadDirectories {
-		disk := storage.From(ctx)
-		if place.disk != "" {
-			disk = disk.Disk(place.disk)
-		}
-		if err := disk.DeleteDirectory(ctx, place.directory); err != nil {
-			return err
-		}
+	if err := emptyUploads(ctx); err != nil {
+		return err
 	}
 	if err := services.From(ctx).App.Call(ctx, c, "migrate:fresh", "--force", "--seeder", "demo"); err != nil {
 		return err

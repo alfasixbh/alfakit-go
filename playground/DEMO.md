@@ -14,9 +14,10 @@ The playground doubles as the public demo of the Go port: one binary, SQLite, th
 - **One shared login**, shown (translated, English and Arabic) above the sign-in form of every
   panel: **demo@alfakit.dev / password**. `/` redirects to `/admin`.
 - **Hourly reset** on the hour (UTC). The sidebar shows "Demo data resets every hour. Next reset
-  in N min." While a reset runs (about a second), every request except `/up` gets a 503
-  "Back shortly" page that reloads itself. The reset also empties the uploads
-  (`storage/app/alfakit-tmp`, `storage/app/public/covers`, `storage/app/public/attachments`) and
+  in N min." The count is worked out on each page visit. While a reset runs (about a second), every request except `/up` gets a 503
+  "Back shortly" page that reloads itself. The reset also empties the uploads (the temporary
+  ones in `storage/app/private/alfakit-tmp`, and everything on the public disk,
+  `storage/app/public`: showcase covers and attachments and rich-editor images) and
   signs everyone out (the sessions live in the database). The database file is never deleted,
   so the running server needs no restart.
 - **Safeguards.**
@@ -64,10 +65,11 @@ or Node.
 sudo useradd --system --home /var/www/alfakit-go-demo --shell /usr/sbin/nologin alfakit
 sudo mkdir -p /var/www/alfakit-go-demo/storage
 rsync -a app public /var/www/alfakit-go-demo/        # from playground/ on the build machine
+sudo chown -R alfakit:alfakit /var/www/alfakit-go-demo
 cd /var/www/alfakit-go-demo
 sudo -u alfakit ./app key:generate --show             # paste the key into .env below
 sudo -u alfakit nano .env                             # the environment below
-sudo chown -R alfakit:alfakit /var/www/alfakit-go-demo
+sudo chmod 600 .env
 sudo -u alfakit ./app demo:reset                      # creates storage/database.sqlite and seeds it
 ```
 
@@ -276,14 +278,30 @@ sudo -u alfakit /var/www/alfakit-go-demo/app demo:reset    # new migrations or s
 
 ## Checking it locally
 
-These are the checks this document was tested with, on macOS with the native binary. The
-Linux binary was cross-compiled but not run. Copy `app` and `public/` into an empty
-directory, then add the `.env` above with `APP_URL` and `SERVER_PORT` changed:
+The demo was tested on macOS with the native binary. These checks were run:
+
+- `./app demo:reset`, both before and while the server was up.
+- The server, from a directory holding only `app`, `public/` and the `.env` above (comment
+  lines included).
+- `curl` as Nginx would call it: sign in, the main pages, and a 429 after about 120 writes from
+  one IP address.
+- The Go tests, `tests/browser/demo/walkthrough.mjs`, and `scripts/browser.sh` with demo mode
+  off.
+
+These were not run:
+
+- The Linux binary (it was cross-compiled only).
+- The systemd units and the timer.
+- The Nginx config.
+- The cron and `schedule:run` path (only `./app schedule:list` was run).
+- `npm ci` (`npm run build` ran on an existing `node_modules`).
+
+To repeat the checks, copy `app` and `public/` into an empty directory and add the `.env`:
 
 ```bash
 ./app demo:reset && ./app &                                    # 127.0.0.1:8211
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8211/up
-# with APP_URL=https://demo-go.alfakit.dev, send the host Nginx would:
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8211/up     # 200, whatever the host
+# the panel answers only for the APP_URL host, so send it as Nginx would:
 curl -sI -H 'Host: demo-go.alfakit.dev' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8211/admin/login
 ```
 

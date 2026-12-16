@@ -26,6 +26,7 @@ import (
 //	ALFAKIT_TEST_DATABASE_URL=mariadb://root@127.0.0.1:3306/ go test ./...
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	env := map[string]string{
+		"ALFAKIT_DEMO":         "false",
 		"APP_ENV":              "testing",
 		"APP_DEBUG":            "true",
 		"BCRYPT_ROUNDS":        "4",
