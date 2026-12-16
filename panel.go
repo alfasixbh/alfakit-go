@@ -46,8 +46,9 @@ type errorNotification struct {
 
 // slot is HTML the renderers place at a named spot (`footer`, `topbar.end`…).
 type slot struct {
-	name string
-	html string
+	name  string
+	html  string
+	using func(s *Scope) string
 }
 
 // Panel is an admin panel: its path, brand, look, navigation, pages, resources,
@@ -208,7 +209,16 @@ func (p *Panel) CreditURL(url string) *Panel { p.creditURL = url; return p }
 // Slot adds HTML at a named spot of the layout (`footer`, `topbar.end`, `page.header.after`…).
 // The HTML is sent as given: never put user input in it.
 func (p *Panel) Slot(name, html string) *Panel {
-	p.slots = append(p.slots, slot{name, html})
+	p.slots = append(p.slots, slot{name: name, html: html})
+	return p
+}
+
+// SlotUsing adds HTML built for each request at a named spot of the layout, like PHP's
+// slot() with a closure: html receives the visit's scope (its user and translator, for
+// translated text) and returns the markup, or "" to leave the spot empty on that request.
+// Escape anything that is not your own markup.
+func (p *Panel) SlotUsing(name string, html func(s *Scope) string) *Panel {
+	p.slots = append(p.slots, slot{name: name, using: html})
 	return p
 }
 
@@ -819,7 +829,7 @@ func (p *Panel) Shared(v Visit) Map {
 	}
 	putString(m, "colorCss", p.theme.colorCSS())
 	m["theme"] = p.theme.schema(p.topNavigation)
-	if slots := p.slotsSchema(t); len(slots) > 0 {
+	if slots := p.slotsSchema(s); len(slots) > 0 {
 		m["slots"] = slots
 	}
 
@@ -950,14 +960,19 @@ func SidebarOpen(state string) any {
 	return nil
 }
 
-func (p *Panel) slotsSchema(t Translator) Map {
+func (p *Panel) slotsSchema(s *Scope) Map {
+	t := s.Translator()
 	slots := Map{}
 	add := func(name, html string) {
 		list, _ := slots[name].([]Map)
 		slots[name] = append(list, Map{"type": "html", "html": html})
 	}
-	for _, s := range p.slots {
-		add(s.name, s.html)
+	for _, item := range p.slots {
+		if item.using == nil {
+			add(item.name, item.html)
+		} else if html := item.using(s); html != "" {
+			add(item.name, html)
+		}
 	}
 	if p.credit {
 		label := t.T("ui.developed_by", "company", "<strong>Alfa Six</strong>")
