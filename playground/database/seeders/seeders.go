@@ -17,6 +17,8 @@ import (
 var All = []laravel.Seeder{
 	{Name: "database", Run: database},
 	{Name: "articles", Run: SeedArticles},
+	// The public demo's data: only with ALFAKIT_DEMO=true, run alone by demo:reset.
+	{Name: "demo", Run: SeedDemo},
 }
 
 func database(ctx context.Context) error {

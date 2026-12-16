@@ -8,11 +8,17 @@ import (
 	"go.laravel.com/web"
 
 	"app/admin"
+	"app/demo"
 	"app/handlers/welcome"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
-	route.Get("/", welcome.Show)
+	if demo.Enabled() {
+		admin.UseDemoMode()
+		route.Get("/", func(*web.Request) *web.Response { return web.Redirect("/admin") })
+	} else {
+		route.Get("/", welcome.Show)
+	}
 
 	admin.Panel.Routes(route)
 	admin.Team.Routes(route)

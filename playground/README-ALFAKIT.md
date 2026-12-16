@@ -22,6 +22,13 @@ runs every browser script against it.
 Open http://127.0.0.1:8100/admin and sign in with the seeded local account, `admin@example.com` /
 `password`. A second, read-only panel is at http://127.0.0.1:8100/team.
 
+## Public demo
+
+`ALFAKIT_DEMO=true` turns the playground into the public demo (https://demo-go.alfakit.dev):
+sample data rebuilt hourly by `./app demo:reset`, the shared login `demo@alfakit.dev` /
+`password` on the sign-in page, and the safeguards a shared login needs. `DEMO.md` has the
+build, systemd, timer and Nginx set-up.
+
 ## Where the code is
 
 The panel code is the module at the repository root (`github.com/alfasixbh/alfakit-go`,

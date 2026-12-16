@@ -8,6 +8,14 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+### Added
+
+- `Panel.SlotUsing(name, func(*Scope) string)`: a layout slot whose HTML is built for each
+  request (PHP's `slot()` with a closure), so it can be translated into the visit's language
+  or show the time; an empty string leaves the spot out on that request.
+- Playground: a public-demo mode (`ALFAKIT_DEMO=true`) with rich sample data, an hourly
+  `demo:reset` and the safeguards a shared login needs; see `playground/DEMO.md`.
+
 ## [0.2.4] - 2026-12-15
 
 ### Added

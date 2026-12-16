@@ -1,0 +1,11 @@
+{
+    "login": {
+        "heading": "Try the demo",
+        "credentials": "Sign in as :email with the password “:password”."
+    },
+    "reset": {
+        "note": "Demo data resets every hour. Next reset in :minutes min.",
+        "maintenance_title": "Back shortly",
+        "maintenance_body": "The demo is restoring its sample data. Try again in a few seconds."
+    }
+}
