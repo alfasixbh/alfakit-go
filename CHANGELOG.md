@@ -8,6 +8,8 @@ release (v0.2, v0.3) may change the API.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-16
+
 ### Added
 
 - `Panel.SlotUsing(name, func(*Scope) string)`: a layout slot whose HTML is built for each
@@ -380,7 +382,8 @@ MFA, tenancy, import and export, plugins, clusters, real-time broadcasting, Morp
 table tabs and saved views, and the internal endpoints the panel does not advertise (see
 `PORTING.md`).
 
-[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/alfasixbh/alfakit-go/compare/v0.2.1...v0.2.2
